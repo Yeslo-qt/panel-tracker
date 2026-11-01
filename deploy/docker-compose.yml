@@ -1,0 +1,17 @@
+# Local development database:   docker compose -f deploy/docker-compose.yml up -d
+# The credentials below are for a throw-away local database only; use your own for a shared server.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: panel
+      POSTGRES_PASSWORD: panel
+      POSTGRES_DB: paneltracker
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

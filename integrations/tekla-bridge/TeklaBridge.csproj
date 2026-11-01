@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework> <!-- должен совпадать с runtime вашей версии Tekla -->
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <TeklaBin Condition="'$(TeklaBin)'==''">C:\Program Files\Tekla Structures\2024.0\bin</TeklaBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Reference Include="Tekla.Structures"><HintPath>$(TeklaBin)\Tekla.Structures.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Tekla.Structures.Model"><HintPath>$(TeklaBin)\Tekla.Structures.Model.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

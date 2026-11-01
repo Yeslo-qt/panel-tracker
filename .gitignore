@@ -1,0 +1,51 @@
+# ── build output & generated code ──
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/.gitkeep
+frontend/wailsjs/
+frontend/package.json.md5
+build/bin/
+bin/
+obj/
+*.exe
+*.dll
+*.test
+*.out
+
+# ── local data: databases, runtime folders, logs ──
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+/PanelTracker/
+/data/
+00_Inbox/
+0[1-5]_*/
+99_Trash/
+
+# ── confidential drawings / models must never be committed ──
+*.dwg
+*.dxf
+*.pdf
+*.ifc
+
+# ── secrets & machine-specific config ──
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.user
+*.suo
+
+# ── editors & OS ──
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+desktop.ini

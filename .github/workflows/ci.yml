@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Unit tests plus integration tests against a real PostgreSQL (migrations, triggers, outbox, NOTIFY).
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: panel
+          POSTGRES_PASSWORD: panel
+          POSTGRES_DB: paneltracker_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U panel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PT_TEST_DATABASE_URL: postgres://panel:panel@localhost:5432/paneltracker_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Resolve Go modules
+        run: go mod tidy
+
+      - name: Go vet (everything except the Wails layer, which needs Windows)
+        run: go vet ./internal/core/... ./internal/storage/... ./internal/watcher/... ./internal/compare/... ./internal/config/... ./internal/hooks/... ./internal/mail/... ./internal/intake/... ./internal/tekla/... ./cmd/...
+
+      - name: Go tests
+        run: go test -race -count=1 ./internal/core/... ./internal/storage/... ./internal/watcher/... ./internal/compare/... ./internal/config/... ./internal/hooks/... ./internal/mail/... ./internal/intake/...
+
+  build:
+    # Windows: the app targets Windows (WebView2, Tekla). Compiles everything and runs the JS tests.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Frontend unit tests (diff engine)
+        run: node --test frontend/tests/diffcore.test.mjs
+
+      - name: Resolve Go modules
+        run: go mod tidy
+
+      - name: Install Wails CLI (same version as go.mod)
+        shell: bash
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)
+
+      - name: Create frontend/dist placeholder (go:embed needs at least one file)
+        shell: bash
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/.gitkeep
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Build app (generates bindings, builds frontend, compiles Go)
+        run: wails build

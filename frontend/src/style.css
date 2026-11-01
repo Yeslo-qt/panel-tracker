@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { margin: 0; height: 100%; }
+
+/* ── text diff viewer ── */
+.td-wrap { font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.5; }
+.td-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.td-table td { vertical-align: top; padding: 0 6px; }
+.td-ln { text-align: right; color: #64748b; user-select: none; background: rgba(15, 23, 42, 0.7); }
+.td-sign { text-align: center; color: #94a3b8; user-select: none; }
+.td-txt { white-space: pre-wrap; word-break: break-all; tab-size: 4; }
+.td-txt:empty::after { content: "\200b"; }
+.td-del { background: rgba(239, 68, 68, 0.16); }
+.td-ins { background: rgba(34, 197, 94, 0.16); }
+.td-empty { background: rgba(100, 116, 139, 0.10); }
+.td-del mark { background: rgba(239, 68, 68, 0.45); color: inherit; }
+.td-ins mark { background: rgba(34, 197, 94, 0.45); color: inherit; }
+.td-fold td { text-align: center; color: #94a3b8; background: rgba(56, 189, 248, 0.08); cursor: pointer; padding: 2px 0; }
+.td-fold:hover td { background: rgba(56, 189, 248, 0.18); }
+.td-head { position: sticky; top: 0; z-index: 1; background: #0f172a; color: #cbd5e1; font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid #334155; }
+tr.td-current { outline: 2px solid #38bdf8; outline-offset: -2px; }
