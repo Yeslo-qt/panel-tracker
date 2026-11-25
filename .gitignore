@@ -19,8 +19,12 @@ obj/
 *.sqlite
 *.sqlite3
 *.log
+*.sql
+# migrations are source code, not local dumps
+!internal/storage/postgres/migrations/*.sql
 /PanelTracker/
 /data/
+drawings/
 00_Inbox/
 0[1-5]_*/
 99_Trash/
@@ -43,6 +47,7 @@ obj/
 *.suo
 
 # ── editors & OS ──
+.opencode/
 .vscode/
 .idea/
 .vs/
