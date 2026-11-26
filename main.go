@@ -17,6 +17,7 @@ import (
 	"panel-tracker/internal/hooks"
 	"panel-tracker/internal/intake"
 	"panel-tracker/internal/mail"
+	"panel-tracker/internal/secrets"
 	"panel-tracker/internal/storage/postgres"
 	"panel-tracker/internal/tekla"
 	"panel-tracker/internal/watcher"
@@ -81,6 +82,12 @@ func run() error {
 		bridge = tekla.NewHTTPBridge(cfg.TeklaURL)
 	}
 
+	// Secrets are resolved before the mail connector is built: an explicitly configured value
+	// (environment or .env) wins, otherwise the Windows Credential Manager is consulted.
+	secretStore := secrets.Open()
+	cfg.Mail.SMTP.Password = resolveSecret(secretStore, secrets.SMTPPassword, cfg.Mail.SMTP.Password, log)
+	cfg.Mail.Graph.ClientSecret = resolveSecret(secretStore, secrets.GraphClientSecret, cfg.Mail.Graph.ClientSecret, log)
+
 	sender, err := mail.New(cfg.Mail)
 	if err != nil {
 		return err
@@ -117,8 +124,22 @@ func run() error {
 	}
 
 	cmp := compare.NewRegistry(cfg.Compare)
-	a, rt := app.New(app.Deps{Cfg: cfg, Svc: svc, Auto: auto, Watch: watch, Compare: cmp, Events: store, Workers: workers, Log: log})
+	a, rt := app.New(app.Deps{Cfg: cfg, Svc: svc, Auto: auto, Watch: watch, Compare: cmp, Events: store, Workers: workers, Secrets: secretStore, Log: log})
 	return wails.Run(appOptions(a, rt, watch, cmp))
+}
+
+// resolveSecret applies the documented priority and logs only the name and the origin, never the
+// value. A broken credential store must not stop the application.
+func resolveSecret(st secrets.Store, name, configured string, log *slog.Logger) string {
+	v, src, err := secrets.Resolve(st, name, configured)
+	if err != nil {
+		log.Warn("cannot read secret from the credential store", "name", name, "err", err)
+		return configured
+	}
+	if v != "" {
+		log.Info("secret resolved", "name", name, "source", string(src))
+	}
+	return v
 }
 
 func appOptions(a *app.App, rt *app.Runtime, watch *watcher.Service, cmp *compare.Registry) *options.App {

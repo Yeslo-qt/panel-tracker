@@ -41,6 +41,7 @@ node --test frontend/tests/diffcore.test.mjs            # frontend (CI/root; or:
 - Filesystem operations are async and reversible-by-policy (`PT_FS_FAILURE_POLICY`); e-mail is "send first, commit after" (`dispatch.send`). Do not perform either synchronously from a UI/IPC call.
 - `internal/app` is the Wails IPC layer only: exported methods of `App` become JS-callable. `Runtime` is deliberately not bound. UI-facing state changes arrive via `panel:event` / `resync` from `LISTEN panel_events`.
 - Two unrelated "compare" layers: `internal/compare` (Go: directory trees, path safety, size limits) and `frontend/src/diffcore.js` (pure text diff, no DOM, unit-tested).
+- Secrets (`internal/secrets`): Windows Credential Manager via `wincred`, entries `PanelTracker/PT_*`. `main.go` resolves mail secrets with priority env/`.env` > store > empty and logs only name+source. Non-Windows builds use a stub (`ErrUnsupported`) so CI stays portable; Wails bindings expose only presence/origin, never values, and saved secrets apply after restart.
 - `frontend/wailsjs/` and `frontend/dist/*` are generated; never hand-edit or commit them (except `dist/.gitkeep`).
 
 ## Frontend conventions

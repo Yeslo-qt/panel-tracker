@@ -16,6 +16,7 @@ import (
 	"panel-tracker/internal/compare"
 	"panel-tracker/internal/config"
 	"panel-tracker/internal/core"
+	"panel-tracker/internal/secrets"
 	"panel-tracker/internal/watcher"
 )
 
@@ -41,19 +42,21 @@ type Deps struct {
 	Compare *compare.Registry
 	Events  EventSource
 	Workers []Worker
+	Secrets secrets.Store
 	Log     *slog.Logger
 }
 
 // App is bound to the frontend. Only its exported methods are visible to JavaScript.
 type App struct {
-	cfg    *config.Config
-	svc    *core.Service
-	auto   *core.Automation
-	watch  *watcher.Service
-	cmp    *compare.Registry
-	events EventSource
+	cfg     *config.Config
+	svc     *core.Service
+	auto    *core.Automation
+	watch   *watcher.Service
+	cmp     *compare.Registry
+	events  EventSource
 	workers []Worker
-	log    *slog.Logger
+	secrets secrets.Store
+	log     *slog.Logger
 
 	ctx       context.Context // Wails runtime context (required by EventsEmit and dialogs)
 	runCtx    context.Context // background work; cancelled on shutdown
@@ -71,7 +74,7 @@ func New(d Deps) (*App, *Runtime) {
 	if log == nil {
 		log = slog.Default()
 	}
-	a := &App{cfg: d.Cfg, svc: d.Svc, auto: d.Auto, watch: d.Watch, cmp: d.Compare, events: d.Events, workers: d.Workers, log: log}
+	a := &App{cfg: d.Cfg, svc: d.Svc, auto: d.Auto, watch: d.Watch, cmp: d.Compare, events: d.Events, workers: d.Workers, secrets: d.Secrets, log: log}
 	return a, &Runtime{a: a}
 }
 
