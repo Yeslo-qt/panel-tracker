@@ -4,16 +4,28 @@ import { STATUS } from './status.js';
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const RING = ['ring-2', 'ring-sky-400', 'ring-offset-2', 'ring-offset-slate-900'];
+const RING = ['bg-sky-500/5', 'ring-1', 'ring-inset', 'ring-sky-500/50'];
+
+const COLS = 'grid-cols-[6.5rem_minmax(0,1fr)_8.5rem] lg:grid-cols-[6.5rem_minmax(0,1fr)_9rem_4.5rem_8rem]';
+const ROW = `group relative grid w-full ${COLS} items-center gap-2 border-b border-zinc-800/70 px-3 py-1.5 text-left transition-colors hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sky-500/60`;
+
+const HEAD = `
+  <div class="sticky top-0 z-10 grid ${COLS} items-center gap-2 border-b border-zinc-800 bg-zinc-950/95 px-3 py-1.5 backdrop-blur">
+    <span class="label-xs">Panel</span>
+    <span class="label-xs">Title</span>
+    <span class="label-xs">Status</span>
+    <span class="label-xs hidden text-right lg:block">Files</span>
+    <span class="label-xs hidden text-right lg:block">Updated</span>
+  </div>`;
 
 // Marker for the state of the files: moving (pending, maybe retrying) or failed.
 function fsMarker(p) {
   if (p.fsState === 'failed') {
-    return `<span class="absolute bottom-1.5 left-1.5 text-xs text-red-400" title="${esc(`File sync failed: ${p.fsError || 'unknown error'}. Select the panel and press Retry files.`)}">⚠</span>`;
+    return `<span class="text-2xs text-red-400" title="${esc(`File sync failed: ${p.fsError || 'unknown error'}. Select the panel and press Retry files.`)}">⚠</span>`;
   }
   if (p.fsState === 'pending') {
     const why = p.fsError ? ` (retrying after: ${p.fsError})` : '';
-    return `<span class="absolute bottom-1.5 left-1.5 animate-pulse text-xs text-amber-300" title="${esc(`Moving files…${why}`)}">⏳</span>`;
+    return `<span class="animate-pulse text-2xs text-amber-300" title="${esc(`Moving files…${why}`)}">⏳</span>`;
   }
   return '';
 }
@@ -23,28 +35,48 @@ function mailMarker(p) {
   switch (p.dispatch) {
     case 'queued':
     case 'sending':
-      return '<span class="absolute bottom-1.5 left-6 animate-pulse text-xs text-violet-300" title="E-mail is being sent…">✉</span>';
+      return '<span class="animate-pulse text-2xs text-violet-300" title="E-mail is being sent…">✉</span>';
     case 'unconfirmed':
-      return '<span class="absolute bottom-1.5 left-6 text-xs text-red-400" title="Unconfirmed: check the mailbox, then open Mail log">✉?</span>';
+      return '<span class="text-2xs text-red-400" title="Unconfirmed: check the mailbox, then open Mail log">✉?</span>';
     case 'failed':
-      return '<span class="absolute bottom-1.5 left-6 text-xs text-red-400" title="E-mail failed: open Mail log">✉⚠</span>';
+      return '<span class="text-2xs text-red-400" title="E-mail failed: open Mail log">✉⚠</span>';
     default:
       return '';
   }
 }
 
-function cardHtml(p) {
+function whenText(ms) {
+  if (!ms) return '';
+  return new Date(ms).toLocaleString(undefined, {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function rowHtml(p) {
   const s = STATUS[p.status] ?? STATUS.hold;
   const tip = [s.label, p.title, p.note].filter(Boolean).join('\n');
-  return `<button data-id="${esc(p.id)}" title="${esc(tip)}"
-      class="relative select-none rounded-lg border-2 px-2 py-3 text-left transition hover:brightness-125 ${s.card}">
-      <div class="text-lg font-semibold tracking-wide">${esc(p.id)}</div>
-      ${p.title ? `<div class="truncate text-[11px] text-slate-300">${esc(p.title)}</div>` : ''}
-      <span class="mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${s.badge}">${s.short}</span>
-      ${p.files ? `<span class="absolute right-1.5 top-1 text-[10px] text-slate-300" title="${p.files} file(s)">📎${p.files}</span>` : '<span class="absolute right-1.5 top-1 text-xs text-slate-400" title="No file yet">∅</span>'}
-      ${p.manual ? '<span class="absolute bottom-1.5 right-1.5 text-[10px] text-sky-300" title="Created by hand">✎</span>' : ''}
-      ${fsMarker(p)}
-      ${mailMarker(p)}
+  const when = whenText(p.updatedAt);
+  const who = p.updatedBy ? `${p.updatedBy} · ${new Date(p.updatedAt).toLocaleString()}` : 'nobody yet';
+  return `<button data-id="${esc(p.id)}" title="${esc(tip)}" class="${ROW}">
+      <span class="absolute inset-y-0 left-0 w-0.5 ${s.bar}"></span>
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span class="truncate font-mono text-xs font-semibold tracking-wide text-zinc-100">${esc(p.id)}</span>
+        ${p.manual ? '<span class="text-2xs text-zinc-500" title="Created by hand">✎</span>' : ''}
+      </span>
+      <span class="flex min-w-0 items-center gap-2">
+        <span class="truncate text-xs ${p.title ? 'text-zinc-300' : 'text-zinc-600'}">${esc(p.title || '—')}</span>
+        ${p.note ? '<span class="shrink-0 text-2xs text-zinc-600" title="Has a note">●</span>' : ''}
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="chip ${s.chip}">${s.short}</span>
+      </span>
+      <span class="hidden items-center justify-end gap-1.5 lg:flex">
+        ${p.files
+          ? `<span class="font-mono text-2xs tabular-nums text-zinc-400" title="${p.files} file(s)">${p.files}<span class="text-zinc-600">f</span></span>`
+          : '<span class="font-mono text-2xs text-zinc-600" title="No file yet">—</span>'}
+        ${fsMarker(p)}${mailMarker(p)}
+      </span>
+      <span class="hidden truncate text-right font-mono text-2xs tabular-nums text-zinc-600 lg:block" title="${esc(who)}">${esc(when)}</span>
     </button>`;
 }
 
@@ -61,9 +93,12 @@ export function createGrid(root, { onSelectionChange, onError }) {
   }
 
   function render() {
-    root.innerHTML = state.panels.length
-      ? state.panels.map(cardHtml).join('')
-      : '<p class="col-span-full text-slate-400">No panels yet. Use “+ Add panel”, or drop a drawing into the 00_Inbox folder.</p>';
+    const empty = state.search || state.statuses.size
+      ? 'No panels match the current filter.'
+      : 'No panels yet. Use “+ Add panel”, or drop a drawing into the 00_Inbox folder.';
+    root.innerHTML = HEAD + (state.panels.length
+      ? state.panels.map(rowHtml).join('')
+      : `<p class="px-3 py-8 text-center text-xs text-zinc-600">${empty}</p>`);
     paintSelection();
   }
 
@@ -114,7 +149,7 @@ export function createGrid(root, { onSelectionChange, onError }) {
     if (el) OpenPanelFile(el.dataset.id).catch(onError);
   });
 
-  // applyEvent patches ONE card from a database event (no reload). Returns false when the caller
+  // applyEvent patches ONE row from a database event (no reload). Returns false when the caller
   // should reload instead (unknown panel, filtered view, created / deleted / resync).
   function applyEvent(ev) {
     if (ev.kind !== 'status_changed' && ev.kind !== 'fs_state') return false;
@@ -131,7 +166,7 @@ export function createGrid(root, { onSelectionChange, onError }) {
     const el = root.querySelector(`[data-id="${CSS.escape(p.id)}"]`);
     if (!el) return false;
     const holder = document.createElement('div');
-    holder.innerHTML = cardHtml(p).trim();
+    holder.innerHTML = rowHtml(p).trim();
     el.replaceWith(holder.firstElementChild);
     paintSelection();
     return true;

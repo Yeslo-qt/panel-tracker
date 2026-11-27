@@ -46,7 +46,7 @@ node --test frontend/tests/diffcore.test.mjs            # frontend (CI/root; or:
 
 ## Frontend conventions
 
-- Vanilla ES modules + Vite + Tailwind, no framework. Modules: `grid`, `overlay`, `compare`, `mail`, `dialogs`, `toast`, `status`.
+- Vanilla ES modules + Vite + Tailwind, no framework. Modules: `grid`, `overlay`, `compare`, `mail`, `dialogs`, `toast`, `status`, `settings`.
 - `frontend/src/status.js` duplicates the status labels/colors from Go (`core/domain.go`). Adding a status touches: Go constants + folders (`core/domain.go`), the `panels.status` CHECK constraint and `status_effects` rows (new migration), and `frontend/src/status.js`.
 - Tailwind classes must appear as full literal strings (the scanner does not see dynamically built names).
 - Overlay composites red/green tinted bitmaps on a canvas (`frontend/src/overlay.js`); the default loader decodes only browser-supported raster/SVG. PDF needs an external decoder plugged in via `setDrawingLoader()`; DWG/DXF have no in-app decoder — they are opened externally.

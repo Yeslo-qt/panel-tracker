@@ -100,21 +100,21 @@ function foldRow(cur, item, layout) {
 export function createTextDiff(root) {
   root.classList.add('hidden');
   root.innerHTML = `
-    <div class="mb-2 flex flex-wrap items-center gap-3 text-sm">
-      <span data-r="title" class="font-semibold"></span>
-      <span data-r="stats" class="text-slate-400"></span>
-      <span class="ml-auto flex flex-wrap items-center gap-3">
-        <label class="flex items-center gap-1 text-xs text-slate-300"><input type="checkbox" data-r="ws"> Ignore whitespace</label>
-        <select data-r="layout" class="rounded border border-slate-600 bg-slate-900 px-2 py-0.5 text-xs">
+    <div class="mb-2 flex flex-wrap items-center gap-2 border-b border-zinc-800 pb-2">
+      <span data-r="title" class="font-mono text-2xs font-semibold uppercase tracking-wider text-zinc-300"></span>
+      <span data-r="stats" class="font-mono text-2xs tabular-nums text-zinc-500"></span>
+      <span class="ml-auto flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-1 text-2xs text-zinc-400"><input type="checkbox" data-r="ws" class="h-3 w-3 rounded-sm border-zinc-600 bg-zinc-900 accent-sky-500"> Ignore whitespace</label>
+        <select data-r="layout" class="input h-6 w-auto py-0 text-2xs">
           <option value="split">Side by side</option>
           <option value="unified">Unified</option>
         </select>
-        <button data-r="prev" class="rounded border border-slate-500 px-2 py-0.5 text-xs hover:bg-slate-700">◀ Prev change (P)</button>
-        <button data-r="next" class="rounded border border-slate-500 px-2 py-0.5 text-xs hover:bg-slate-700">Next change (N) ▶</button>
+        <button data-r="prev" class="btn h-6 px-1.5 text-2xs">◀ Prev <span class="text-zinc-600">P</span></button>
+        <button data-r="next" class="btn h-6 px-1.5 text-2xs">Next <span class="text-zinc-600">N</span> ▶</button>
       </span>
     </div>
-    <div data-r="notice" class="mb-2 hidden rounded border border-amber-600 bg-amber-950 px-3 py-1.5 text-xs text-amber-100"></div>
-    <div data-r="scroll" class="td-wrap overflow-auto rounded-md border border-slate-700 bg-slate-950" style="max-height:70vh"></div>`;
+    <div data-r="notice" class="mb-2 hidden border border-amber-500/30 bg-amber-400/10 px-2 py-1 text-2xs text-amber-300"></div>
+    <div data-r="scroll" class="td-wrap overflow-auto border border-zinc-800 bg-zinc-950" style="max-height:70vh"></div>`;
 
   const q = (name) => root.querySelector(`[data-r="${name}"]`);
   const ui = {
@@ -149,7 +149,7 @@ export function createTextDiff(root) {
     if (sum.changes === 0) {
       notice('');
       const empty = cur.a.length === 0 && cur.b.length === 0;
-      ui.scroll.append(el('div', 'p-4 text-sm text-slate-300',
+      ui.scroll.append(el('div', 'p-4 text-xs text-zinc-400',
         empty ? 'Both sides are empty.' : ui.ws.checked ? 'No differences (whitespace ignored).' : 'The two sides are identical.'));
       return;
     }

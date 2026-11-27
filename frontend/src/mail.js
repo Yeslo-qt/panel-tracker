@@ -6,12 +6,12 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const BADGE = {
-  queued: 'bg-amber-600/30 text-amber-200',
-  sending: 'bg-amber-600/30 text-amber-200',
-  sent: 'bg-emerald-600/30 text-emerald-200',
-  failed: 'bg-red-600/30 text-red-200',
-  unconfirmed: 'bg-red-600/30 text-red-200',
-  cancelled: 'bg-slate-600/30 text-slate-300',
+  queued: 'border-amber-500/30 bg-amber-400/10 text-amber-300',
+  sending: 'border-amber-500/30 bg-amber-400/10 text-amber-300',
+  sent: 'border-emerald-500/30 bg-emerald-400/10 text-emerald-300',
+  failed: 'border-red-500/30 bg-red-400/10 text-red-300',
+  unconfirmed: 'border-red-500/30 bg-red-400/10 text-red-300',
+  cancelled: 'border-zinc-700 bg-zinc-800/60 text-zinc-400',
 };
 
 /** "Send to Client" dialog and the mail log. The panel changes status only after the mail was accepted. */
@@ -76,21 +76,21 @@ export function createMail({ toast, fail }) {
     if (['queued', 'failed', 'unconfirmed'].includes(d.status)) acts.push(['cancel', 'Cancel']);
     const when = new Date(d.sentAt || d.createdAt).toLocaleString();
     return `
-      <tr class="align-top">
-        <td class="whitespace-nowrap py-1.5 pr-3 text-slate-400">${esc(when)}</td>
-        <td class="pr-3 font-semibold">${esc(d.panelId)}</td>
-        <td class="pr-3 text-xs">${esc((d.to ?? []).join(', '))}</td>
-        <td class="pr-3"><span class="rounded px-1.5 py-0.5 text-[10px] font-semibold ${BADGE[d.status] ?? ''}">${esc(d.status)}</span>${d.attempts > 1 ? ` <span class="text-xs text-slate-500">×${d.attempts}</span>` : ''}</td>
-        <td class="pr-3 text-xs text-red-300">${esc(d.lastError || '')}</td>
-        <td class="whitespace-nowrap text-right">${acts.map(([a, label]) =>
-          `<button data-act="${a}" data-id="${d.id}" class="ml-1 rounded border border-slate-500 px-2 py-0.5 text-xs hover:bg-slate-700">${label}</button>`).join('')}</td>
+      <tr class="align-top hover:bg-zinc-900/60">
+        <td class="td whitespace-nowrap font-mono text-2xs tabular-nums text-zinc-500">${esc(when)}</td>
+        <td class="td font-mono text-xs font-semibold text-zinc-200">${esc(d.panelId)}</td>
+        <td class="td max-w-[14rem] truncate text-2xs text-zinc-400">${esc((d.to ?? []).join(', '))}</td>
+        <td class="td"><span class="chip ${BADGE[d.status] ?? ''}">${esc(d.status)}</span>${d.attempts > 1 ? ` <span class="font-mono text-2xs text-zinc-600">×${d.attempts}</span>` : ''}</td>
+        <td class="td text-2xs text-red-300">${esc(d.lastError || '')}</td>
+        <td class="td whitespace-nowrap text-right">${acts.map(([a, label]) =>
+          `<button data-act="${a}" data-id="${d.id}" class="btn h-6 px-1.5 text-2xs">${label}</button>`).join(' ')}</td>
       </tr>`;
   }
 
   async function refreshLog() {
     try {
       const rows = (await ListDispatches(logPanel, 50)) ?? [];
-      $('ml-rows').innerHTML = rows.length ? rows.map(row).join('') : '<tr><td colspan="6" class="p-3 text-slate-400">No messages yet.</td></tr>';
+      $('ml-rows').innerHTML = rows.length ? rows.map(row).join('') : '<tr><td colspan="6" class="px-3 py-4 text-xs text-zinc-500">No messages yet.</td></tr>';
     } catch (e) { fail(e); }
   }
 

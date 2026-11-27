@@ -20,7 +20,7 @@ export function confirmDialog({ title, message, okLabel = 'OK', danger = false }
   $('cf-title').textContent = title;
   $('cf-message').textContent = message;
   ok.textContent = okLabel;
-  ok.className = `rounded px-3 py-1.5 text-sm font-medium ${danger ? 'bg-red-600 hover:bg-red-500' : 'bg-sky-600 hover:bg-sky-500'}`;
+  ok.className = `btn h-7 ${danger ? 'btn-danger' : 'btn-primary'}`;
 
   return new Promise((resolve) => {
     const finish = (value) => {

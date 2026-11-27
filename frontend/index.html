@@ -5,171 +5,283 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Panel Tracker</title>
 </head>
-<body class="h-full bg-slate-900 text-slate-100 antialiased">
+<body class="h-full overflow-hidden bg-zinc-950 font-sans text-sm text-zinc-300 antialiased">
   <div class="flex h-full flex-col">
 
-    <header class="flex flex-wrap items-center gap-4 border-b border-slate-700 bg-slate-800 px-4 py-3">
-      <h1 class="text-lg font-bold tracking-tight">Panel Tracker</h1>
-      <input id="search" type="search" placeholder="Search number or title (N001, W04…)"
-             class="w-64 rounded-md border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm outline-none focus:border-sky-400" />
-      <div id="filters" class="flex flex-wrap gap-1.5"></div>
-      <div class="ml-auto flex min-w-[18rem] items-center gap-3">
-        <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-700">
-          <div id="progress-bar" class="h-full w-0 bg-violet-500 transition-all duration-500"></div>
+    <!-- Top bar: brand, search, progress, credentials, current user -->
+    <header class="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-800 bg-zinc-950 px-3">
+      <div class="flex items-center gap-2">
+        <span class="grid h-6 w-6 place-items-center rounded-sm border border-sky-500/40 bg-sky-500/10 font-mono text-2xs font-bold tracking-tight text-sky-400">PT</span>
+        <div class="leading-none">
+          <div class="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-zinc-200">Panel Tracker</div>
+          <div class="mt-0.5 text-2xs uppercase tracking-widest text-zinc-600">Drawing workflow</div>
         </div>
-        <span id="progress-text" class="whitespace-nowrap text-sm text-slate-300">Sent to client: 0%</span>
       </div>
-      <span id="user" class="text-xs text-slate-400"></span>
+
+      <div class="mx-1 h-6 w-px bg-zinc-800"></div>
+
+      <div class="relative w-72 max-w-[36vw]">
+        <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-xs text-zinc-600">/</span>
+        <input id="search" type="search" placeholder="Search number or title"
+               class="input h-7 py-0 pl-6 pr-2 font-mono text-xs uppercase tracking-wide" />
+      </div>
+
+      <div class="ml-auto flex items-center gap-3">
+        <div class="hidden items-center gap-2 lg:flex">
+          <span class="label-xs">Sent</span>
+          <div class="h-1 w-40 overflow-hidden rounded-sm bg-zinc-800">
+            <div id="progress-bar" class="h-full w-0 bg-sky-500 transition-all duration-500"></div>
+          </div>
+          <span id="progress-text" class="min-w-[7rem] font-mono text-2xs tabular-nums text-zinc-400">0% · 0/0</span>
+        </div>
+        <div class="hidden h-6 w-px bg-zinc-800 lg:block"></div>
+        <button id="btn-settings" class="btn btn-ghost h-7" title="Mail credentials (Windows Credential Manager)">⚙ Settings</button>
+        <span id="user" class="max-w-[10rem] truncate border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-2xs uppercase tracking-wider text-zinc-400">—</span>
+      </div>
     </header>
 
-    <nav class="flex flex-wrap items-center gap-3 border-b border-slate-700 bg-slate-800/60 px-4 py-2">
-      <button data-tab="grid" class="tab rounded px-3 py-1 text-sm font-medium">Panels</button>
-      <button data-tab="history" class="tab rounded px-3 py-1 text-sm font-medium">History</button>
-      <button data-tab="compare" class="tab rounded px-3 py-1 text-sm font-medium">Compare</button>
+    <div class="flex min-h-0 flex-1">
 
-      <div id="grid-tools" class="flex flex-1 flex-wrap items-center gap-3">
-        <span class="mx-1 h-5 w-px bg-slate-600"></span>
-        <span id="selection-count" class="text-sm text-slate-400">0 selected</span>
-        <div id="status-actions" class="flex flex-wrap gap-1.5"></div>
-        <span class="mx-1 h-5 w-px bg-slate-600"></span>
-        <button id="btn-add" class="rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium hover:bg-emerald-500">+ Add panel (N)</button>
-        <button id="btn-edit" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Edit (E)</button>
-        <button id="btn-attach" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Attach file (A)</button>
-        <button id="btn-send" class="hidden rounded bg-violet-600 px-2.5 py-1 text-xs font-medium hover:bg-violet-500" title="E-mail the files of the selected Ready to Send panels. The status changes only after the mail was accepted.">Send to Client…</button>
-        <button id="btn-maillog" class="hidden rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Mail log</button>
-        <button id="btn-retry" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700" title="Move the files of the selected panels into the folder of their status again">Retry files</button>
-        <button id="btn-delete" class="rounded border border-red-500 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950">Delete (Del)</button>
-        <button id="btn-overlay" class="rounded bg-sky-600 px-2.5 py-1 text-xs font-medium hover:bg-sky-500">Overlay (O)</button>
-        <div class="ml-auto flex flex-wrap gap-1.5">
-          <button id="btn-tekla-write"  class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Write Status to Tekla</button>
-          <button id="btn-tekla-update" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Update Status in Tekla</button>
-          <button id="btn-tekla-clear"  class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Clear Status</button>
-          <button id="btn-tekla-groups" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Read Groups from Tekla</button>
+      <!-- Left rail: navigation and status filters -->
+      <aside class="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-zinc-800 bg-zinc-950">
+        <nav class="flex flex-col gap-0.5 p-2">
+          <button data-tab="grid" class="tab flex items-center gap-2 rounded-sm border-l-2 border-transparent px-2 py-1.5 text-left text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-200">
+            <span class="font-mono text-2xs text-zinc-600">01</span> Panels
+          </button>
+          <button data-tab="history" class="tab flex items-center gap-2 rounded-sm border-l-2 border-transparent px-2 py-1.5 text-left text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-200">
+            <span class="font-mono text-2xs text-zinc-600">02</span> History
+          </button>
+          <button data-tab="compare" class="tab flex items-center gap-2 rounded-sm border-l-2 border-transparent px-2 py-1.5 text-left text-xs font-medium text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-200">
+            <span class="font-mono text-2xs text-zinc-600">03</span> Compare
+          </button>
+        </nav>
+
+        <div class="mt-1 border-t border-zinc-800 px-3 py-2">
+          <div class="label-xs">Status filter</div>
         </div>
-      </div>
-    </nav>
+        <div id="filters" class="flex flex-col gap-0.5 px-2 pb-2"></div>
 
-    <main class="relative flex-1 overflow-auto p-4">
-      <section id="view-grid">
-        <div id="grid" class="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2"></div>
-      </section>
-      <section id="view-history" class="hidden">
-        <div id="history-stats" class="mb-4 flex flex-wrap gap-2"></div>
-        <table class="w-full text-left text-sm">
-          <thead class="text-xs uppercase text-slate-400">
-            <tr><th class="py-1 pr-4">Time</th><th class="pr-4">User</th><th class="pr-4">Action</th><th class="pr-4">Panel</th><th class="pr-4">Change</th><th>Details</th></tr>
-          </thead>
-          <tbody id="history-rows" class="divide-y divide-slate-800"></tbody>
-        </table>
-      </section>
-      <section id="view-compare" class="hidden"></section>
-    </main>
+        <div class="mt-auto border-t border-zinc-800 px-3 py-2 text-2xs leading-relaxed text-zinc-600">
+          PostgreSQL is the source of truth. Drawing files follow the panel status.
+        </div>
+      </aside>
+
+      <div class="flex min-w-0 flex-1 flex-col">
+
+        <!-- Toolbar: selection + status actions, then panel actions and Tekla -->
+        <div id="grid-tools" class="flex shrink-0 flex-col gap-1.5 border-b border-zinc-800 bg-zinc-950 px-3 py-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="selection-count" class="mr-1 min-w-[4.5rem] font-mono text-2xs uppercase tracking-wider text-zinc-500">0 selected</span>
+            <div id="status-actions" class="flex flex-wrap gap-1"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-add" class="btn btn-primary h-6">+ Add <span class="font-mono text-2xs text-sky-400/60">N</span></button>
+            <button id="btn-edit" class="btn h-6">Edit <span class="font-mono text-2xs text-zinc-600">E</span></button>
+            <button id="btn-attach" class="btn h-6">Attach <span class="font-mono text-2xs text-zinc-600">A</span></button>
+            <button id="btn-send" class="btn btn-accent hidden h-6" title="E-mail the files of the selected Ready to Send panels. The status changes only after the mail was accepted.">Send to Client…</button>
+            <button id="btn-maillog" class="btn hidden h-6">Mail log</button>
+            <button id="btn-retry" class="btn h-6" title="Move the files of the selected panels into the folder of their status again">Retry files</button>
+            <button id="btn-delete" class="btn btn-danger h-6">Delete <span class="font-mono text-2xs text-red-400/60">Del</span></button>
+            <button id="btn-overlay" class="btn btn-primary h-6">Overlay <span class="font-mono text-2xs text-sky-400/60">O</span></button>
+            <div class="ml-auto flex flex-wrap items-center gap-1">
+              <span class="label-xs mr-1">Tekla</span>
+              <button id="btn-tekla-write" class="btn btn-ghost h-6" title="Write the status of the selected panels to Tekla">Write</button>
+              <button id="btn-tekla-update" class="btn btn-ghost h-6" title="Update the status of the selected panels in Tekla">Update</button>
+              <button id="btn-tekla-clear" class="btn btn-ghost h-6" title="Clear the status of the selected panels in Tekla">Clear</button>
+              <button id="btn-tekla-groups" class="btn btn-ghost h-6" title="Read the panel selection from Tekla">Read groups</button>
+            </div>
+          </div>
+        </div>
+
+        <main class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <section id="view-grid" class="min-h-0 flex-1 overflow-auto">
+            <div id="grid" class="flex min-w-full flex-col"></div>
+          </section>
+
+          <section id="view-history" class="hidden min-h-0 flex-1 overflow-auto p-3">
+            <div id="history-stats" class="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4"></div>
+            <div class="overflow-hidden border border-zinc-800">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr>
+                    <th class="th">Time</th>
+                    <th class="th">User</th>
+                    <th class="th">Action</th>
+                    <th class="th">Panel</th>
+                    <th class="th">Change</th>
+                    <th class="th">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="history-rows" class="divide-y divide-zinc-800/70"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="view-compare" class="hidden min-h-0 flex-1 overflow-auto p-3"></section>
+        </main>
+
+        <footer class="flex h-6 shrink-0 items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-3 font-mono text-2xs text-zinc-600">
+          <span>N add</span>
+          <span>E edit</span>
+          <span>A attach</span>
+          <span>O overlay</span>
+          <span>Del delete</span>
+          <span>Ctrl+A select all</span>
+          <span class="ml-auto hidden xl:inline">Panel Tracker · local PostgreSQL</span>
+        </footer>
+      </div>
+    </div>
   </div>
 
   <!-- Overlay comparison (drawings / images) -->
-  <div id="overlay" class="fixed inset-0 z-50 hidden flex-col bg-slate-950">
-    <div class="flex flex-wrap items-center gap-4 border-b border-slate-700 px-4 py-2 text-sm">
-      <span class="font-semibold text-red-400">● <span id="ov-primary"></span></span>
-      <span class="font-semibold text-green-400">● <span id="ov-secondary"></span></span>
-      <span id="ov-counter" class="text-slate-400"></span>
-      <span id="ov-layers" class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300"></span>
-      <span class="ml-auto text-xs text-slate-500">←/→ next drawing · Space layers · F fit · wheel zoom · drag pan · Esc close</span>
-      <button id="ov-close" class="rounded px-2 py-0.5 hover:bg-slate-800">✕</button>
+  <div id="overlay" class="fixed inset-0 z-50 hidden flex-col bg-zinc-950">
+    <div class="flex h-10 shrink-0 flex-wrap items-center gap-4 border-b border-zinc-800 bg-zinc-950 px-3 font-mono text-2xs uppercase tracking-wider text-zinc-500">
+      <span class="text-red-400">■ <span id="ov-primary" class="text-zinc-200"></span></span>
+      <span class="text-emerald-400">■ <span id="ov-secondary" class="text-zinc-200"></span></span>
+      <span id="ov-counter" class="tabular-nums text-zinc-400"></span>
+      <span id="ov-layers" class="border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-zinc-300"></span>
+      <span class="ml-auto hidden normal-case tracking-normal text-zinc-600 lg:inline">←/→ next drawing · Space layers · F fit · wheel zoom · drag pan · Esc close</span>
+      <button id="ov-close" class="btn btn-ghost h-6 w-6 px-0 text-sm" title="Close (Esc)">✕</button>
     </div>
     <div id="ov-stage" class="relative flex-1 cursor-grab touch-none overflow-hidden bg-white">
       <canvas id="ov-canvas" class="absolute left-0 top-0 origin-top-left"></canvas>
-      <div id="ov-message" class="absolute inset-0 hidden items-center justify-center bg-slate-900 p-8 text-center text-slate-300"></div>
+      <div id="ov-message" class="absolute inset-0 hidden items-center justify-center bg-zinc-950 p-8 text-center text-xs text-zinc-400"></div>
     </div>
   </div>
 
   <!-- Add / edit panel -->
-  <dialog id="dlg-panel" class="rounded-lg border border-slate-600 bg-slate-800 p-0 text-slate-100 backdrop:bg-black/60">
-    <form id="pd-form" class="flex w-[28rem] max-w-[92vw] flex-col gap-3 p-5">
-      <h2 id="pd-heading" class="text-base font-semibold"></h2>
-      <label class="block text-xs text-slate-300">Panel number
-        <input id="pd-id" maxlength="32" autocomplete="off" placeholder="N150"
-               class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm uppercase outline-none focus:border-sky-400 disabled:opacity-60" />
-        <span class="text-slate-500">Letters, digits, “.” “_” “-”; up to 32 characters. Name drawing files starting with this number so they link automatically.</span>
-      </label>
-      <label class="block text-xs text-slate-300">Title (optional)
-        <input id="pd-title" maxlength="120" autocomplete="off"
-               class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-sky-400" />
-      </label>
-      <label class="block text-xs text-slate-300">Note (optional)
-        <textarea id="pd-note" rows="4" maxlength="2000"
-                  class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-sky-400"></textarea>
-      </label>
-      <label id="pd-status-row" class="block text-xs text-slate-300">Start in status
-        <select id="pd-status" class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm"></select>
-      </label>
-      <div id="pd-file-row" class="block text-xs text-slate-300">File from your computer (optional)
-        <div class="mt-1 flex items-center gap-2">
-          <button type="button" id="pd-file-pick" class="rounded border border-slate-500 px-2.5 py-1 text-xs hover:bg-slate-700">Choose file…</button>
-          <button type="button" id="pd-file-clear" class="hidden rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-700" title="Remove">✕</button>
-          <span id="pd-file-name" class="truncate text-slate-400">nothing chosen</span>
-        </div>
-        <span class="text-slate-500">You decide what goes into the panel: a copy is placed in its folder, the original stays where it is.</span>
+  <dialog id="dlg-panel" class="rounded-sm border border-zinc-700 bg-zinc-900 p-0 text-zinc-200 shadow-2xl shadow-black/60 backdrop:bg-black/70">
+    <form id="pd-form" class="flex w-[28rem] max-w-[92vw] flex-col">
+      <div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/60 px-4 py-2">
+        <h2 id="pd-heading" class="font-mono text-xs font-semibold uppercase tracking-widest text-zinc-300"></h2>
+        <span class="label-xs">Panel</span>
       </div>
-      <p id="pd-error" class="min-h-[1.25rem] text-xs text-red-400"></p>
-      <div class="flex justify-end gap-2">
-        <button type="button" id="pd-cancel" class="rounded border border-slate-500 px-3 py-1.5 text-sm hover:bg-slate-700">Cancel</button>
-        <button type="submit" id="pd-save" class="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-60">Save</button>
+      <div class="flex flex-col gap-3 p-4">
+        <label class="block">
+          <span class="label-xs">Panel number</span>
+          <input id="pd-id" maxlength="32" autocomplete="off" placeholder="N150"
+                 class="input mt-1 font-mono uppercase tracking-wide" />
+          <span class="mt-1 block text-2xs leading-relaxed text-zinc-600">Letters, digits, “.” “_” “-”; up to 32 characters. Name drawing files starting with this number so they link automatically.</span>
+        </label>
+        <label class="block">
+          <span class="label-xs">Title (optional)</span>
+          <input id="pd-title" maxlength="120" autocomplete="off" class="input mt-1" />
+        </label>
+        <label class="block">
+          <span class="label-xs">Note (optional)</span>
+          <textarea id="pd-note" rows="4" maxlength="2000" class="input mt-1 text-xs"></textarea>
+        </label>
+        <label id="pd-status-row" class="block">
+          <span class="label-xs">Start in status</span>
+          <select id="pd-status" class="input mt-1"></select>
+        </label>
+        <div id="pd-file-row" class="block">
+          <span class="label-xs">File from your computer (optional)</span>
+          <div class="mt-1 flex items-center gap-2">
+            <button type="button" id="pd-file-pick" class="btn h-6">Choose file…</button>
+            <button type="button" id="pd-file-clear" class="btn btn-ghost hidden h-6 w-6 px-0" title="Remove">✕</button>
+            <span id="pd-file-name" class="truncate font-mono text-2xs text-zinc-500">nothing chosen</span>
+          </div>
+          <span class="mt-1 block text-2xs leading-relaxed text-zinc-600">You decide what goes into the panel: a copy is placed in its folder, the original stays where it is.</span>
+        </div>
+        <p id="pd-error" class="min-h-[1.25rem] text-xs text-red-400"></p>
+        <div class="flex justify-end gap-2 border-t border-zinc-800 pt-3">
+          <button type="button" id="pd-cancel" class="btn h-7">Cancel</button>
+          <button type="submit" id="pd-save" class="btn btn-primary h-7">Save</button>
+        </div>
       </div>
     </form>
   </dialog>
 
   <!-- Confirm -->
-  <dialog id="dlg-confirm" class="rounded-lg border border-slate-600 bg-slate-800 p-0 text-slate-100 backdrop:bg-black/60">
-    <div class="flex w-[26rem] max-w-[92vw] flex-col gap-3 p-5">
-      <h2 id="cf-title" class="text-base font-semibold"></h2>
-      <p id="cf-message" class="whitespace-pre-line text-sm text-slate-300"></p>
-      <div class="flex justify-end gap-2">
-        <button id="cf-cancel" class="rounded border border-slate-500 px-3 py-1.5 text-sm hover:bg-slate-700">Cancel</button>
-        <button id="cf-ok" class="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium hover:bg-sky-500">OK</button>
+  <dialog id="dlg-confirm" class="rounded-sm border border-zinc-700 bg-zinc-900 p-0 text-zinc-200 shadow-2xl shadow-black/60 backdrop:bg-black/70">
+    <div class="flex w-[26rem] max-w-[92vw] flex-col">
+      <div class="border-b border-zinc-800 bg-zinc-950/60 px-4 py-2">
+        <h2 id="cf-title" class="font-mono text-xs font-semibold uppercase tracking-widest text-zinc-300"></h2>
+      </div>
+      <div class="flex flex-col gap-3 p-4">
+        <p id="cf-message" class="whitespace-pre-line text-xs leading-relaxed text-zinc-400"></p>
+        <div class="flex justify-end gap-2 border-t border-zinc-800 pt-3">
+          <button id="cf-cancel" class="btn h-7">Cancel</button>
+          <button id="cf-ok" class="btn btn-primary h-7">OK</button>
+        </div>
       </div>
     </div>
   </dialog>
 
   <!-- Send to Client -->
-  <dialog id="dlg-send" class="rounded-lg border border-slate-600 bg-slate-800 p-0 text-slate-100 backdrop:bg-black/60">
-    <form id="sd-form" class="flex w-[32rem] max-w-[92vw] flex-col gap-3 p-5">
-      <h2 id="sd-heading" class="text-base font-semibold"></h2>
-      <p class="text-xs text-slate-400">Panels: <span id="sd-panels"></span><br>
-        One message per panel with its files attached. A panel stays in Ready to Send until the mail was accepted; then its status and its folder change automatically.</p>
-      <label class="block text-xs text-slate-300">To (several addresses: comma or semicolon)
-        <input id="sd-to" autocomplete="off" placeholder="client@example.com"
-               class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-sky-400" />
-      </label>
-      <label class="block text-xs text-slate-300">Subject ({panel} = panel number)
-        <input id="sd-subject" maxlength="200" autocomplete="off"
-               class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-sky-400" />
-      </label>
-      <label class="block text-xs text-slate-300">Text
-        <textarea id="sd-body" rows="6" maxlength="10000"
-                  class="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-sm outline-none focus:border-sky-400"></textarea>
-      </label>
-      <p id="sd-error" class="min-h-[1.25rem] whitespace-pre-line text-xs text-red-400"></p>
-      <div class="flex justify-end gap-2">
-        <button type="button" id="sd-cancel" class="rounded border border-slate-500 px-3 py-1.5 text-sm hover:bg-slate-700">Cancel</button>
-        <button type="submit" id="sd-send" class="rounded bg-violet-600 px-3 py-1.5 text-sm font-medium hover:bg-violet-500 disabled:opacity-60">Send</button>
+  <dialog id="dlg-send" class="rounded-sm border border-zinc-700 bg-zinc-900 p-0 text-zinc-200 shadow-2xl shadow-black/60 backdrop:bg-black/70">
+    <form id="sd-form" class="flex w-[32rem] max-w-[92vw] flex-col">
+      <div class="border-b border-zinc-800 bg-zinc-950/60 px-4 py-2">
+        <h2 id="sd-heading" class="font-mono text-xs font-semibold uppercase tracking-widest text-zinc-300"></h2>
+        <p class="mt-1 text-2xs text-zinc-600">Panels: <span id="sd-panels" class="font-mono text-zinc-400"></span></p>
+      </div>
+      <div class="flex flex-col gap-3 p-4">
+        <p class="text-2xs leading-relaxed text-zinc-600">One message per panel with its files attached. A panel stays in Ready to Send until the mail was accepted; then its status and its folder change automatically.</p>
+        <label class="block">
+          <span class="label-xs">To (several addresses: comma or semicolon)</span>
+          <input id="sd-to" autocomplete="off" placeholder="client@example.com" class="input mt-1" />
+        </label>
+        <label class="block">
+          <span class="label-xs">Subject ({panel} = panel number)</span>
+          <input id="sd-subject" maxlength="200" autocomplete="off" class="input mt-1" />
+        </label>
+        <label class="block">
+          <span class="label-xs">Text</span>
+          <textarea id="sd-body" rows="6" maxlength="10000" class="input mt-1 text-xs"></textarea>
+        </label>
+        <p id="sd-error" class="min-h-[1.25rem] whitespace-pre-line text-xs text-red-400"></p>
+        <div class="flex justify-end gap-2 border-t border-zinc-800 pt-3">
+          <button type="button" id="sd-cancel" class="btn h-7">Cancel</button>
+          <button type="submit" id="sd-send" class="btn btn-accent h-7">Send</button>
+        </div>
       </div>
     </form>
   </dialog>
 
   <!-- Mail log -->
-  <dialog id="dlg-mail" class="rounded-lg border border-slate-600 bg-slate-800 p-0 text-slate-100 backdrop:bg-black/60">
-    <div class="flex w-[60rem] max-w-[94vw] flex-col gap-3 p-5">
-      <div class="flex items-center justify-between">
-        <h2 id="ml-title" class="text-base font-semibold">Mail log</h2>
-        <button id="ml-close" class="rounded px-2 py-0.5 hover:bg-slate-700">✕</button>
+  <dialog id="dlg-mail" class="rounded-sm border border-zinc-700 bg-zinc-900 p-0 text-zinc-200 shadow-2xl shadow-black/60 backdrop:bg-black/70">
+    <div class="flex w-[60rem] max-w-[94vw] flex-col">
+      <div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/60 px-4 py-2">
+        <h2 id="ml-title" class="font-mono text-xs font-semibold uppercase tracking-widest text-zinc-300">Mail log</h2>
+        <button id="ml-close" class="btn btn-ghost h-6 w-6 px-0 text-sm" title="Close">✕</button>
       </div>
-      <div class="max-h-[60vh] overflow-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="text-xs uppercase text-slate-400"><tr><th class="pr-3">Time</th><th class="pr-3">Panel</th><th class="pr-3">To</th><th class="pr-3">Status</th><th class="pr-3">Problem</th><th></th></tr></thead>
-          <tbody id="ml-rows" class="divide-y divide-slate-700"></tbody>
-        </table>
+      <div class="p-3">
+        <div class="max-h-[60vh] overflow-auto border border-zinc-800">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr>
+                <th class="th">Time</th>
+                <th class="th">Panel</th>
+                <th class="th">To</th>
+                <th class="th">Status</th>
+                <th class="th">Problem</th>
+                <th class="th"></th>
+              </tr>
+            </thead>
+            <tbody id="ml-rows" class="divide-y divide-zinc-800/70"></tbody>
+          </table>
+        </div>
+        <p class="mt-2 text-2xs leading-relaxed text-zinc-600">“Unconfirmed” means the program stopped or lost the connection while sending: the mail may already have gone out. Check the mailbox, then choose “Mark as sent” or “Send again”.</p>
       </div>
-      <p class="text-xs text-slate-500">“Unconfirmed” means the program stopped or lost the connection while sending: the mail may already have gone out. Check the mailbox, then choose “Mark as sent” or “Send again”.</p>
+    </div>
+  </dialog>
+
+  <!-- Mail credentials (Windows Credential Manager) -->
+  <dialog id="dlg-settings" class="rounded-sm border border-zinc-700 bg-zinc-900 p-0 text-zinc-200 shadow-2xl shadow-black/60 backdrop:bg-black/70">
+    <div class="flex w-[34rem] max-w-[92vw] flex-col">
+      <div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/60 px-4 py-2">
+        <div>
+          <h2 class="font-mono text-xs font-semibold uppercase tracking-widest text-zinc-300">Mail credentials</h2>
+          <p class="mt-0.5 font-mono text-2xs text-zinc-600">Windows Credential Manager · PanelTracker/PT_*</p>
+        </div>
+        <button id="st-close" class="btn btn-ghost h-6 w-6 px-0 text-sm" title="Close">✕</button>
+      </div>
+      <div class="flex flex-col gap-4 p-4">
+        <p id="st-store" class="border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-2xs text-zinc-500"></p>
+        <div id="st-rows" class="flex flex-col gap-3"></div>
+        <p class="text-2xs leading-relaxed text-zinc-600">Saved values are applied after the app restarts. A non-empty PT_SMTP_PASSWORD / PT_GRAPH_CLIENT_SECRET in the environment or .env always wins over the credential store.</p>
+      </div>
     </div>
   </dialog>
 

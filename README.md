@@ -157,6 +157,8 @@ wails dev               # запуск в режиме разработки
 | `PT_MAX_COMPARE_FILES` | лимит файлов в папке при сравнении | `5000` |
 | `PT_COMPARE_IGNORE` | имена, пропускаемые в папках | `.git,node_modules,bin,obj,…` |
 
+Пароли `PT_SMTP_PASSWORD` и `PT_GRAPH_CLIENT_SECRET` можно не держать в `.env`: кнопка **⚙ Settings → Mail credentials** сохраняет их в Windows Credential Manager (`PanelTracker/PT_*`). Непустая переменная окружения или значение из `.env` имеет приоритет; сохранённый секрет применяется после перезапуска приложения. Сами значения в интерфейс не возвращаются — только признак «задан» и источник.
+
 ## Интеграция с Tekla Structures
 
 Tekla Open API написан на .NET, поэтому приложение общается с отдельным процессом-мостом по JSON через loopback HTTP. Без моста всё остальное работает, а кнопки Tekla отвечают «tekla bridge unavailable».

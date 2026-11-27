@@ -10,6 +10,7 @@ import { createOverlay } from './overlay.js';
 import { createCompare } from './compare.js';
 import { createMail } from './mail.js';
 import { confirmDialog, panelDialog } from './dialogs.js';
+import { createSettings } from './settings.js';
 import { toast } from './toast.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,23 +25,28 @@ const grid = createGrid($('grid'), {
   onError: fail,
 });
 const mail = createMail({ toast, fail });
+const settings = createSettings({ toast, fail });
 let mailInfo = { enabled: false, requiresMail: false };
 const compare = createCompare({ root: $('view-compare'), overlay, toast, fail });
 
 // ── Static UI built from the status table ──
 $('status-actions').innerHTML = STATUS_ORDER.map((st) =>
-  `<button data-status="${st}" class="rounded px-2.5 py-1 text-xs font-medium hover:brightness-110 ${STATUS[st].badge}">${STATUS[st].label}</button>`).join('');
+  `<button data-status="${st}" title="${STATUS[st].label}" class="btn h-6 px-2 text-2xs uppercase tracking-wide ${STATUS[st].action}">${STATUS[st].short}</button>`).join('');
 
 const activeFilters = new Set();
 $('filters').innerHTML = STATUS_ORDER.map((st) =>
-  `<button data-filter="${st}" class="rounded-full border border-slate-600 px-2.5 py-0.5 text-xs text-slate-300 hover:bg-slate-700">${STATUS[st].label}</button>`).join('');
+  `<button data-filter="${st}" aria-pressed="false" class="flex items-center gap-2 rounded-sm border border-transparent px-2 py-1 text-left text-xs text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-200">
+     <span class="h-2 w-2 shrink-0 rounded-sm ${STATUS[st].dot}"></span>
+     <span class="truncate">${STATUS[st].label}</span>
+   </button>`).join('');
 
 // ── Progress ──
 async function refreshProgress() {
   try {
     const p = await GetProgress();
     $('progress-bar').style.width = `${p.percent}%`;
-    $('progress-text').textContent = `Sent to client: ${p.percent}% (${p.sent}/${p.total})`;
+    $('progress-text').textContent = `${p.percent}% · ${p.sent}/${p.total}`;
+    $('progress-text').title = `Sent to client: ${p.percent}% (${p.sent} of ${p.total})`;
   } catch (e) { fail(e); }
 }
 const reloadAll = () => Promise.all([grid.reload(), refreshProgress()]);
@@ -56,8 +62,13 @@ $('filters').addEventListener('click', (e) => {
   if (!btn) return;
   const st = btn.dataset.filter;
   activeFilters.has(st) ? activeFilters.delete(st) : activeFilters.add(st);
-  btn.classList.toggle('bg-slate-600', activeFilters.has(st));
-  btn.classList.toggle('text-white', activeFilters.has(st));
+  const on = activeFilters.has(st);
+  btn.classList.toggle('bg-zinc-900', on);
+  btn.classList.toggle('border-zinc-800', on);
+  btn.classList.toggle('text-zinc-100', on);
+  btn.classList.toggle('border-transparent', !on);
+  btn.classList.toggle('text-zinc-400', !on);
+  btn.setAttribute('aria-pressed', String(on));
   grid.setStatuses(activeFilters);
 });
 
@@ -211,22 +222,27 @@ function openOverlay() {
   if (!overlay.open(panelItem(primary), list.map(panelItem))) toast('Need at least two panels to compare', 'warn');
 }
 $('btn-overlay').addEventListener('click', openOverlay);
+$('btn-settings').addEventListener('click', () => settings.open());
 
 // ── History tab ──
 async function loadHistory() {
   try {
     const [rows, stats] = await Promise.all([GetHistory(200, ''), GetDailyStats('')]);
     $('history-stats').innerHTML = (stats ?? []).length
-      ? stats.map((d) => `<div class="rounded-md bg-slate-800 px-3 py-2 text-sm"><b>${esc(d.actor)}</b> — ${d.panels} panels today (${d.changes} changes)</div>`).join('')
-      : '<div class="text-sm text-slate-400">No status changes today.</div>';
+      ? stats.map((d) => `<div class="border border-zinc-800 bg-zinc-900 px-3 py-2">
+          <div class="truncate text-2xs font-semibold uppercase tracking-wider text-zinc-500">${esc(d.actor)}</div>
+          <div class="mt-1 font-mono text-sm tabular-nums text-zinc-100">${d.panels} <span class="text-2xs font-normal text-zinc-500">panels</span></div>
+          <div class="font-mono text-2xs tabular-nums text-zinc-600">${d.changes} changes</div>
+        </div>`).join('')
+      : '<div class="text-xs text-zinc-500">No status changes today.</div>';
     $('history-rows').innerHTML = (rows ?? []).map((r) => `
-      <tr>
-        <td class="whitespace-nowrap py-1 pr-4 text-slate-400">${esc(new Date(r.timestamp).toLocaleString())}</td>
-        <td class="pr-4">${esc(r.actor)}</td>
-        <td class="pr-4">${esc(r.action)}</td>
-        <td class="pr-4">${esc(r.panelId)}</td>
-        <td class="pr-4">${r.from || r.to ? `${esc(r.from)} → ${esc(r.to)}` : ''}</td>
-        <td class="text-slate-400">${esc(r.details)}</td>
+      <tr class="hover:bg-zinc-900/60">
+        <td class="td whitespace-nowrap font-mono text-2xs tabular-nums text-zinc-500">${esc(new Date(r.timestamp).toLocaleString())}</td>
+        <td class="td text-xs text-zinc-300">${esc(r.actor)}</td>
+        <td class="td font-mono text-2xs uppercase tracking-wide text-zinc-400">${esc(r.action)}</td>
+        <td class="td font-mono text-2xs text-zinc-200">${esc(r.panelId)}</td>
+        <td class="td font-mono text-2xs text-zinc-400">${r.from || r.to ? `${esc(r.from)} → ${esc(r.to)}` : ''}</td>
+        <td class="td text-2xs text-zinc-500">${esc(r.details)}</td>
       </tr>`).join('');
   } catch (e) { fail(e); }
 }
@@ -241,8 +257,11 @@ function showTab(name) {
   tools.classList.toggle('flex', name === 'grid');
   document.querySelectorAll('.tab').forEach((b) => {
     const on = b.dataset.tab === name;
-    b.classList.toggle('bg-slate-600', on);
-    b.classList.toggle('text-slate-300', !on);
+    b.classList.toggle('border-sky-500', on);
+    b.classList.toggle('bg-zinc-900', on);
+    b.classList.toggle('text-zinc-100', on);
+    b.classList.toggle('border-transparent', !on);
+    b.classList.toggle('text-zinc-400', !on);
   });
   if (name === 'history') loadHistory();
   if (name === 'compare') compare.onShow();
@@ -315,7 +334,7 @@ EventsOn('panel:event', (ev) => {
 });
 
 // ── Boot ──
-CurrentUser().then((u) => { me = u; $('user').textContent = u; }).catch(fail);
+CurrentUser().then((u) => { me = u; $('user').textContent = u || '—'; }).catch(fail);
 GetMailInfo().then((i) => {
   mailInfo = i;
   $('btn-send').classList.toggle('hidden', !i.enabled);
