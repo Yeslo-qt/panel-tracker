@@ -63,6 +63,11 @@ type Config struct {
 	LogMaxMB      int
 	LogBackups    int
 	LogMaxAgeDays int
+
+	// Windows tray and native notifications (see internal/tray)
+	TrayEnabled          bool // show the notification-area icon
+	MinimizeToTray       bool // the window close button hides the window instead of quitting
+	NotificationsEnabled bool // native balloon notifications for key automation events
 }
 
 // Load reads an optional .env file (working directory, then the executable's directory; real
@@ -76,6 +81,19 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("resolve home dir: %w", err)
 	}
 	root := getenv("PT_ROOT", filepath.Join(home, "PanelTracker"))
+
+	trayEnabled, err := getenvBoolStrict("PT_TRAY_ENABLED", true)
+	if err != nil {
+		return nil, err
+	}
+	minimizeToTray, err := getenvBoolStrict("PT_MINIMIZE_TO_TRAY", true)
+	if err != nil {
+		return nil, err
+	}
+	notificationsEnabled, err := getenvBoolStrict("PT_NOTIFICATIONS_ENABLED", true)
+	if err != nil {
+		return nil, err
+	}
 
 	re, err := regexp.Compile(getenv("PT_PANEL_PATTERN", `(?i)^([A-Z]{1,3}\d{2,5})`))
 	if err != nil {
@@ -134,6 +152,10 @@ func Load() (*Config, error) {
 		LogMaxMB:      getenvInt("PT_LOG_MAX_MB", 10, 1, 1024),
 		LogBackups:    getenvInt("PT_LOG_BACKUPS", 5, 1, 100),
 		LogMaxAgeDays: getenvInt("PT_LOG_MAX_AGE_DAYS", 30, 1, 3650),
+
+		TrayEnabled:          trayEnabled,
+		MinimizeToTray:       minimizeToTray,
+		NotificationsEnabled: notificationsEnabled,
 	}
 	cfg.LogFile = filepath.Join(cfg.LogDir, "panel-tracker.log")
 	for _, st := range core.AllStatuses {
@@ -170,6 +192,14 @@ func (c *Config) Validate() error {
 	case "text", "json":
 	default:
 		return fmt.Errorf("PT_LOG_FORMAT must be text or json, got %q", c.LogFormat)
+	}
+	// Balloons and the hide-to-tray behaviour both need the icon; without it the user would
+	// have no way to bring the window back, so refuse such a configuration at start-up.
+	if c.NotificationsEnabled && !c.TrayEnabled {
+		return errors.New("PT_NOTIFICATIONS_ENABLED requires PT_TRAY_ENABLED: notifications are shown by the tray icon")
+	}
+	if c.MinimizeToTray && !c.TrayEnabled {
+		return errors.New("PT_MINIMIZE_TO_TRAY requires PT_TRAY_ENABLED")
 	}
 	return nil
 }
@@ -226,13 +256,25 @@ func getenv(key, def string) string {
 }
 
 func getenvBool(key string, def bool) bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
-	case "1", "true", "yes", "on":
-		return true
-	case "0", "false", "no", "off":
-		return false
+	v, err := getenvBoolStrict(key, def)
+	if err != nil {
+		return def // legacy flags keep their permissive behaviour
 	}
-	return def
+	return v
+}
+
+// getenvBoolStrict parses a user-facing boolean and reports typos instead of silently falling
+// back to the default. Used by settings whose default is non-obvious (the tray is on by default).
+func getenvBoolStrict(key string, def bool) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "":
+		return def, nil
+	case "1", "true", "yes", "on":
+		return true, nil
+	case "0", "false", "no", "off":
+		return false, nil
+	}
+	return def, fmt.Errorf("%s must be true or false, got %q", key, os.Getenv(key))
 }
 
 // getenvInt returns def when the variable is unset, not a number or outside [lo, hi].

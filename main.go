@@ -22,6 +22,7 @@ import (
 	"panel-tracker/internal/secrets"
 	"panel-tracker/internal/storage/postgres"
 	"panel-tracker/internal/tekla"
+	"panel-tracker/internal/tray"
 	"panel-tracker/internal/watcher"
 )
 
@@ -146,6 +147,28 @@ func run() error {
 
 	cmp := compare.NewRegistry(cfg.Compare)
 	a, rt := app.New(app.Deps{Cfg: cfg, Svc: svc, Auto: auto, Watch: watch, Compare: cmp, Events: store, Workers: workers, Secrets: secretStore, Log: log})
+
+	// The icon is a view of this process only: its callbacks go straight back into the runtime.
+	// Start never fails the application; a no-op tray keeps close-to-quit behaviour correct.
+	t := tray.Start(tray.Options{
+		Enabled:       cfg.TrayEnabled,
+		Notifications: cfg.NotificationsEnabled,
+		Tooltip:       "Panel Tracker",
+		Log:           log,
+		Actions: tray.Actions{
+			Open: rt.ShowWindow,
+			OpenLogs: func() {
+				if err := a.OpenLogsFolder(); err != nil {
+					log.Warn("open logs folder from tray", "op", "tray", "err", err)
+				}
+			},
+			Quit:    rt.Quit,
+			Summary: rt.TraySummary,
+		},
+	})
+	defer t.Stop()
+	rt.AttachTray(t)
+
 	return wails.Run(appOptions(a, rt, watch, cmp))
 }
 
@@ -178,6 +201,7 @@ func appOptions(a *app.App, rt *app.Runtime, watch *watcher.Service, cmp *compar
 		OnStartup:        rt.Startup,
 		OnDomReady:       rt.DomReady,
 		OnShutdown:       rt.Shutdown,
+		OnBeforeClose:    rt.BeforeClose,
 		Bind:             []interface{}{a},
 	}
 }

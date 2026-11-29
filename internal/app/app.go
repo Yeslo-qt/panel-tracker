@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -16,7 +17,9 @@ import (
 	"panel-tracker/internal/compare"
 	"panel-tracker/internal/config"
 	"panel-tracker/internal/core"
+	"panel-tracker/internal/notify"
 	"panel-tracker/internal/secrets"
+	"panel-tracker/internal/tray"
 	"panel-tracker/internal/watcher"
 )
 
@@ -58,11 +61,15 @@ type App struct {
 	secrets secrets.Store
 	log     *slog.Logger
 
-	ctx       context.Context // Wails runtime context (required by EventsEmit and dialogs)
+	ctx       context.Context // Wails runtime context (required by EventsEmit, dialogs and the tray)
 	runCtx    context.Context // background work; cancelled on shutdown
 	cancel    context.CancelFunc
 	startOnce sync.Once
 	wg        sync.WaitGroup
+
+	tray       *tray.Tray
+	quitting   atomic.Bool // set by an explicit exit so OnBeforeClose does not hide the window
+	trayHidden atomic.Bool // used to show the "minimised to tray" hint once
 }
 
 // Runtime carries the Wails lifecycle hooks. It is deliberately NOT bound to the frontend.
@@ -147,6 +154,9 @@ func (a *App) pumpWatcherEvents() {
 				return
 			}
 			wruntime.EventsEmit(a.ctx, "watcher:event", ev)
+			if m, ok := notify.FromWatcher(ev); ok {
+				a.notifyMessage(m, ev.PanelID)
+			}
 		}
 	}
 }
@@ -161,6 +171,9 @@ func (a *App) pumpPanelEvents(events <-chan core.Event) {
 			return
 		case ev := <-events:
 			wruntime.EventsEmit(a.ctx, "panel:event", ev)
+			if m, ok := notify.FromPanel(ev); ok {
+				a.notifyMessage(m, ev.PanelID)
+			}
 			if a.cfg.FileWorker && (ev.Kind == core.EventStatusChanged || ev.Kind == core.EventResync) {
 				a.auto.Wake()
 			}
