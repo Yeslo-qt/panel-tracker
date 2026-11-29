@@ -31,6 +31,7 @@ var assets embed.FS
 func main() {
 	if err := run(); err != nil {
 		slog.Error("panel tracker failed", "err", err)
+		showFatalError("Panel Tracker не запустился.\n\n" + logging.RedactText(err.Error()))
 		os.Exit(1)
 	}
 }
