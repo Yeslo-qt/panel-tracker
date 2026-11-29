@@ -46,6 +46,9 @@ drawings/
 *.user
 *.suo
 
+# ── editor / agent instructions (local only) ──
+AGENTS.md
+
 # ── editors & OS ──
 .opencode/
 .vscode/
