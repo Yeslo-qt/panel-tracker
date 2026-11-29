@@ -7,6 +7,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/wailsapp/wails/v2 v2.17.0
+	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 )
 
 require (

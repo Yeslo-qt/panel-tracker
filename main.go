@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -16,6 +17,7 @@ import (
 	"panel-tracker/internal/core"
 	"panel-tracker/internal/hooks"
 	"panel-tracker/internal/intake"
+	"panel-tracker/internal/logging"
 	"panel-tracker/internal/mail"
 	"panel-tracker/internal/secrets"
 	"panel-tracker/internal/storage/postgres"
@@ -42,12 +44,30 @@ func run() error {
 		return wails.Run(appOptions(a, rt, nil, nil))
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
+	log, closeLogs, err := logging.Setup(logging.Options{
+		Dir:        cfg.LogDir,
+		Level:      cfg.LogLevel,
+		Format:     logging.Format(cfg.LogFormat),
+		MaxSizeMB:  cfg.LogMaxMB,
+		MaxBackups: cfg.LogBackups,
+		MaxAgeDays: cfg.LogMaxAgeDays,
+		Compress:   true,
+	})
+	if err != nil {
+		return fmt.Errorf("configure logging: %w", err)
+	}
+	defer func() { _ = closeLogs.Close() }()
+	slog.SetDefault(log)
+	defer log.Info("panel tracker stopped")
+	log.Info("panel tracker starting",
+		"root", cfg.RootDir, "user", cfg.UserName,
+		"log_file", cfg.LogFile, "log_level", cfg.LogLevel, "log_format", cfg.LogFormat,
+	)
+
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -79,7 +99,7 @@ func run() error {
 
 	var bridge core.TeklaBridge = tekla.NewUnavailable()
 	if cfg.TeklaURL != "" {
-		bridge = tekla.NewHTTPBridge(cfg.TeklaURL)
+		bridge = tekla.NewHTTPBridge(cfg.TeklaURL, log)
 	}
 
 	// Secrets are resolved before the mail connector is built: an explicitly configured value

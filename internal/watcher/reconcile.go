@@ -36,11 +36,11 @@ func (s *Service) maybeImport(ctx context.Context, reg Registrar) {
 	default: // "auto"
 		has, err := reg.HasPanels(ctx)
 		if err != nil {
-			s.log.Error("check for existing panels", "err", err)
+			s.log.Error("check for existing panels failed", "op", "import", "worker", "watcher", "err", err)
 			return
 		}
 		if !has {
-			s.log.Info("database is empty: importing drawings from the status folders")
+			s.log.Info("database is empty: importing drawings from the status folders", "op", "import", "worker", "watcher")
 			s.importExisting(ctx, reg)
 		}
 	}
@@ -69,4 +69,5 @@ func (s *Service) rescan() {
 		}
 	}
 	s.idx.replace(fresh)
+	s.log.Debug("file index rebuilt", "op", "rescan", "worker", "watcher", "panels", len(fresh))
 }

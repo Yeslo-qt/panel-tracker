@@ -80,10 +80,17 @@ func (s *Service) IntakeFile(ctx context.Context, r IntakeRequest) (IntakeOutcom
 		return finish("queued", "", r.PanelID)
 	})
 	if err != nil {
+		s.log.Error("intake failed",
+			"op", "intake", "worker", "intake", "panel_number", r.PanelID, "source", r.Source, "err", err)
 		return IntakeOutcome{}, fmt.Errorf("intake %s: %w", r.Name, err)
 	}
 	if out.Outcome == "queued" {
+		s.log.Debug("intake queued",
+			"op", "intake", "worker", "intake", "panel_number", r.PanelID, "source", r.Source, "status_to", string(r.Target))
 		s.kick()
+	} else {
+		s.log.Info("intake skipped",
+			"op", "intake", "worker", "intake", "panel_number", r.PanelID, "source", r.Source, "outcome", out.Outcome)
 	}
 	return out, nil
 }
@@ -111,7 +118,7 @@ func (a *Automation) handleAdopt(ctx context.Context, j Job) error {
 	if aerr != nil {
 		return aerr
 	}
-	return a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
+	err = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if err := tx.AppendHistory(ctx, HistoryEntry{Actor: firstNonEmpty(pl.Actor, actorAutomation), Action: ActionFileAdopted, PanelID: j.PanelID,
 			Details: fmt.Sprintf("%s: %s -> %s", pl.Source, pl.Name, filepath.Base(dst))}); err != nil {
 			return err
@@ -121,4 +128,10 @@ func (a *Automation) handleAdopt(ctx context.Context, j Job) error {
 		}
 		return tx.CompleteJob(ctx, j.ID)
 	})
+	if err == nil {
+		a.log.Info("drop-folder file adopted",
+			"op", "intake_adopt", "worker", "automation", "panel_number", j.PanelID,
+			"source", pl.Source, "status_to", string(p.Status))
+	}
+	return err
 }

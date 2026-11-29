@@ -15,9 +15,11 @@ func (s *Service) AttachFile(ctx context.Context, rawID, srcPath, actor string) 
 	}
 	dst, err := s.router.ImportFile(ctx, p.ID, srcPath, p.Status)
 	if err != nil {
+		s.log.Error("attach file failed", "op", "attach_file", "panel_number", p.ID, "actor", actor, "err", err)
 		return "", err
 	}
 	name := filepath.Base(dst)
+	s.log.Info("file attached", "op", "attach_file", "panel_number", p.ID, "actor", actor)
 	s.record(ctx, ActionFileAttached, p.ID, actor, name)
 	return name, nil
 }

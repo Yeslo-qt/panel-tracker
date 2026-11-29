@@ -163,7 +163,19 @@ func (s *Service) ChangeStatus(ctx context.Context, ids []string, to Status, act
 		return nil
 	})
 	if err != nil {
+		s.log.Error("change status failed",
+			"op", "change_status", "actor", actor, "status_to", string(to), "panels", len(ids), "err", err)
 		return ChangeResult{Changes: []StatusChange{}, Warnings: []string{}}, fmt.Errorf("change status: %w", err)
+	}
+	for _, ch := range res.Changes {
+		s.log.Info("panel status changed",
+			"op", "change_status", "actor", actor,
+			"panel_number", ch.PanelID, "status_from", string(ch.From), "status_to", string(ch.To))
+	}
+	if len(res.Warnings) > 0 {
+		s.log.Warn("change status skipped some panels",
+			"op", "change_status", "actor", actor, "status_to", string(to),
+			"skipped", len(res.Warnings))
 	}
 	if len(res.Changes) > 0 {
 		s.kick()
@@ -207,9 +219,11 @@ func (s *Service) RetryFileSync(ctx context.Context, ids []string, actor string)
 		return nil
 	})
 	if err != nil {
+		s.log.Error("retry file sync failed", "op", "retry_file_sync", "actor", actor, "panels", len(ids), "err", err)
 		return 0, fmt.Errorf("retry file sync: %w", err)
 	}
 	if n > 0 {
+		s.log.Info("file sync requeued", "op", "retry_file_sync", "actor", actor, "panels", n)
 		s.kick()
 	}
 	return n, nil
@@ -228,7 +242,13 @@ func (s *Service) EnsurePanel(ctx context.Context, panelID string, status Status
 		return err
 	})
 	if err != nil {
+		s.log.Error("ensure panel failed",
+			"op", "ensure_panel", "panel_number", panelID, "status_to", string(status), "actor", actor, "err", err)
 		return Panel{}, false, err
+	}
+	if created {
+		s.log.Info("panel registered",
+			"op", "ensure_panel", "panel_number", panelID, "status_to", string(status), "actor", actor)
 	}
 	p, err := s.panels.GetPanel(ctx, panelID)
 	if err != nil {
@@ -275,8 +295,11 @@ func (s *Service) TeklaSync(ctx context.Context, mode TeklaSyncMode, ids []strin
 		return 0, nil
 	}
 	if err := s.tekla.SyncStatus(ctx, mode, items); err != nil {
+		s.log.Error("tekla sync failed",
+			"op", "tekla_sync", "actor", actor, "mode", string(mode), "panels", len(items), "err", err)
 		return 0, err
 	}
+	s.log.Info("tekla status written", "op", "tekla_sync", "actor", actor, "mode", string(mode), "panels", len(items))
 	s.record(ctx, ActionTeklaSync, "", actor, fmt.Sprintf("%s: %d panels", mode, len(items)))
 	return len(items), nil
 }
@@ -287,19 +310,27 @@ func (s *Service) TeklaClear(ctx context.Context, ids []string, actor string) (i
 		return 0, nil
 	}
 	if err := s.tekla.ClearStatus(ctx, ids); err != nil {
+		s.log.Error("tekla clear failed", "op", "tekla_clear", "actor", actor, "panels", len(ids), "err", err)
 		return 0, err
 	}
+	s.log.Info("tekla status cleared", "op", "tekla_clear", "actor", actor, "panels", len(ids))
 	s.record(ctx, ActionTeklaClear, "", actor, fmt.Sprintf("%d panels", len(ids)))
 	return len(ids), nil
 }
 
 func (s *Service) TeklaReadGroups(ctx context.Context) ([]string, error) {
-	return s.tekla.ReadGroups(ctx)
+	ids, err := s.tekla.ReadGroups(ctx)
+	if err != nil {
+		s.log.Error("tekla read groups failed", "op", "tekla_read_groups", "err", err)
+		return nil, err
+	}
+	s.log.Info("tekla groups read", "op", "tekla_read_groups", "panels", len(ids))
+	return ids, nil
 }
 
 func (s *Service) record(ctx context.Context, action, panelID, actor, details string) {
 	if err := s.RecordEvent(ctx, action, panelID, actor, details); err != nil {
-		s.log.Error("write history", "action", action, "panel", panelID, "err", err)
+		s.log.Error("write history", "op", "history", "action", action, "panel_number", panelID, "err", err)
 	}
 }
 

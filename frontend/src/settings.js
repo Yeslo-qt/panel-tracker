@@ -1,4 +1,4 @@
-import { GetMailSecretStatus, SaveMailSecret, DeleteMailSecret } from '../wailsjs/go/app/App';
+import { GetMailSecretStatus, SaveMailSecret, DeleteMailSecret, OpenLogsFolder } from '../wailsjs/go/app/App';
 import { confirmDialog } from './dialogs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,6 +111,9 @@ export function createSettings({ toast, fail }) {
   });
 
   $('st-close').addEventListener('click', () => dlg.close());
+  $('st-logs').addEventListener('click', async () => {
+    try { await OpenLogsFolder(); } catch (e) { fail(e); }
+  });
 
   return {
     async open() {

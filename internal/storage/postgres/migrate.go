@@ -73,7 +73,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.Commit(ctx); err != nil {
 			return fmt.Errorf("migrate: commit %s: %w", name, err)
 		}
-		s.log.Info("applied migration", "name", name)
+		s.log.Info("applied migration", "op", "migrate", "worker", "postgres", "name", name)
 	}
 	return nil
 }

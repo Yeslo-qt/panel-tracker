@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -22,12 +23,17 @@ import (
 type HTTPBridge struct {
 	base   string
 	client *http.Client
+	log    *slog.Logger
 }
 
-func NewHTTPBridge(baseURL string) *HTTPBridge {
+func NewHTTPBridge(baseURL string, log *slog.Logger) *HTTPBridge {
+	if log == nil {
+		log = slog.Default()
+	}
 	return &HTTPBridge{
 		base:   strings.TrimRight(baseURL, "/"),
 		client: &http.Client{Timeout: 30 * time.Second},
+		log:    log,
 	}
 }
 
@@ -59,6 +65,7 @@ func (b *HTTPBridge) ReadGroups(ctx context.Context) ([]string, error) {
 }
 
 func (b *HTTPBridge) do(ctx context.Context, method, path string, in, out any) error {
+	start := time.Now()
 	var body io.Reader
 	if in != nil {
 		buf, err := json.Marshal(in)
@@ -76,6 +83,9 @@ func (b *HTTPBridge) do(ctx context.Context, method, path string, in, out any) e
 	}
 	resp, err := b.client.Do(req)
 	if err != nil {
+		b.log.Error("tekla bridge request failed",
+			"op", "tekla", "method", method, "path", path,
+			"duration_ms", time.Since(start).Milliseconds(), "err", err)
 		return fmt.Errorf("%w: %v", core.ErrTeklaUnavailable, err)
 	}
 	defer resp.Body.Close()
@@ -89,12 +99,21 @@ func (b *HTTPBridge) do(ctx context.Context, method, path string, in, out any) e
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
 			msg = e.Error
 		}
+		b.log.Warn("tekla bridge rejected the request",
+			"op", "tekla", "method", method, "path", path, "status", resp.StatusCode,
+			"duration_ms", time.Since(start).Milliseconds())
 		return fmt.Errorf("tekla bridge HTTP %d: %s", resp.StatusCode, msg)
 	}
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			b.log.Error("tekla bridge returned an invalid response",
+				"op", "tekla", "method", method, "path", path,
+				"duration_ms", time.Since(start).Milliseconds(), "err", err)
 			return fmt.Errorf("decode response: %w", err)
 		}
 	}
+	b.log.Debug("tekla bridge request",
+		"op", "tekla", "method", method, "path", path, "status", resp.StatusCode,
+		"duration_ms", time.Since(start).Milliseconds())
 	return nil
 }

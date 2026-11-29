@@ -19,10 +19,22 @@ import (
 func (s *Store) Do(ctx context.Context, actor string, fn func(context.Context, core.Tx) error) error {
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
-		if err = s.doOnce(ctx, actor, fn); err == nil || !retryable(err) {
+		if err = s.doOnce(ctx, actor, fn); err == nil {
+			if attempt > 0 {
+				s.log.Info("postgres transaction succeeded after a retry",
+					"op", "db_transaction", "actor", actor, "attempt", attempt+1)
+			}
+			return nil
+		}
+		if !retryable(err) {
+			s.log.Error("postgres transaction failed", "op", "db_transaction", "actor", actor, "err", err)
 			return err
 		}
+		s.log.Warn("postgres transaction is retryable",
+			"op", "db_transaction", "actor", actor, "attempt", attempt+1, "err", err)
 	}
+	s.log.Error("postgres transaction failed after retries",
+		"op", "db_transaction", "actor", actor, "attempts", 3, "err", err)
 	return err
 }
 
@@ -32,6 +44,7 @@ func retryable(err error) bool {
 }
 
 func (s *Store) doOnce(ctx context.Context, actor string, fn func(context.Context, core.Tx) error) error {
+	start := time.Now()
 	t, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
@@ -42,11 +55,15 @@ func (s *Store) doOnce(ctx context.Context, actor string, fn func(context.Contex
 		return fmt.Errorf("set actor: %w", err)
 	}
 	if err := fn(ctx, &txn{tx: t}); err != nil {
+		s.log.Debug("postgres transaction rolled back",
+			"op", "db_transaction", "actor", actor, "duration_ms", time.Since(start).Milliseconds(), "err", err)
 		return err
 	}
 	if err := t.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	s.log.Debug("postgres transaction committed",
+		"op", "db_transaction", "actor", actor, "duration_ms", time.Since(start).Milliseconds())
 	return nil
 }
 

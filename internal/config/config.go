@@ -54,6 +54,15 @@ type Config struct {
 	DropFolders      []DropFolder
 	IntakePoll       time.Duration
 	IntakeSettle     time.Duration
+
+	// Observability (see internal/logging)
+	LogLevel      string // debug | info | warn | error
+	LogFormat     string // text | json (console); the file is always JSON
+	LogDir        string
+	LogFile       string
+	LogMaxMB      int
+	LogBackups    int
+	LogMaxAgeDays int
 }
 
 // Load reads an optional .env file (working directory, then the executable's directory; real
@@ -118,7 +127,15 @@ func Load() (*Config, error) {
 
 		Compare:        lim,
 		MaxAttachBytes: int64(getenvInt("PT_MAX_ATTACH_MB", 100, 1, 2000)) << 20,
+
+		LogLevel:      strings.ToLower(getenv("PT_LOG_LEVEL", "info")),
+		LogFormat:     strings.ToLower(getenv("PT_LOG_FORMAT", "text")),
+		LogDir:        filepath.Join(root, "logs"),
+		LogMaxMB:      getenvInt("PT_LOG_MAX_MB", 10, 1, 1024),
+		LogBackups:    getenvInt("PT_LOG_BACKUPS", 5, 1, 100),
+		LogMaxAgeDays: getenvInt("PT_LOG_MAX_AGE_DAYS", 30, 1, 3650),
 	}
+	cfg.LogFile = filepath.Join(cfg.LogDir, "panel-tracker.log")
 	for _, st := range core.AllStatuses {
 		cfg.StatusDirs[st] = filepath.Join(root, st.Folder())
 	}
@@ -144,12 +161,22 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("PT_DRIFT_POLICY must be report, correct or off, got %q", c.DriftPolicy)
 	}
+	switch c.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return fmt.Errorf("PT_LOG_LEVEL must be debug, info, warn or error, got %q", c.LogLevel)
+	}
+	switch c.LogFormat {
+	case "text", "json":
+	default:
+		return fmt.Errorf("PT_LOG_FORMAT must be text or json, got %q", c.LogFormat)
+	}
 	return nil
 }
 
-// EnsureDirs creates the root, inbox, trash and all status folders.
+// EnsureDirs creates the root, inbox, trash, status folders and the log directory.
 func (c *Config) EnsureDirs() error {
-	dirs := []string{c.RootDir, c.InboxDir, c.TrashDir}
+	dirs := []string{c.RootDir, c.InboxDir, c.TrashDir, c.LogDir}
 	for _, d := range c.StatusDirs {
 		dirs = append(dirs, d)
 	}

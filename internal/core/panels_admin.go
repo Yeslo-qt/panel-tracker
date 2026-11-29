@@ -81,12 +81,17 @@ func (s *Service) CreatePanel(ctx context.Context, rawID, title, note string, st
 		return err
 	})
 	if err != nil {
+		s.log.Error("create panel failed", "op", "create_panel", "panel_number", id, "actor", actor, "err", err)
 		return Panel{}, err
 	}
 	if !created {
 		return Panel{}, fmt.Errorf("panel %s: %w", id, ErrExists)
 	}
-	return s.panels.GetPanel(ctx, id)
+	p, err := s.panels.GetPanel(ctx, id)
+	if err == nil {
+		s.log.Info("panel created", "op", "create_panel", "panel_number", id, "status_to", string(status), "actor", actor)
+	}
+	return p, err
 }
 
 // UpdatePanel edits title and note. The number and the status are changed elsewhere on purpose.
@@ -100,9 +105,14 @@ func (s *Service) UpdatePanel(ctx context.Context, rawID, title, note, actor str
 		return tx.UpdateMeta(ctx, id, title, note)
 	})
 	if err != nil {
+		s.log.Error("update panel failed", "op", "update_panel", "panel_number", id, "actor", actor, "err", err)
 		return Panel{}, err
 	}
-	return s.panels.GetPanel(ctx, id)
+	p, err := s.panels.GetPanel(ctx, id)
+	if err == nil {
+		s.log.Info("panel updated", "op", "update_panel", "panel_number", id, "actor", actor)
+	}
+	return p, err
 }
 
 // DeletePanels removes panels in one transaction. Database first: the rows disappear and a
@@ -145,9 +155,11 @@ func (s *Service) DeletePanels(ctx context.Context, ids []string, includeLocked 
 		return nil
 	})
 	if err != nil {
+		s.log.Error("delete panels failed", "op", "delete_panels", "actor", actor, "panels", len(ids), "err", err)
 		return res, fmt.Errorf("delete panels: %w", err)
 	}
 	if len(res.Deleted) > 0 {
+		s.log.Info("panels deleted", "op", "delete_panels", "actor", actor, "panels", len(res.Deleted), "blocked", len(res.Blocked))
 		s.kick()
 	}
 	return res, nil

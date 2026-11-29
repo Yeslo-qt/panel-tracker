@@ -92,7 +92,7 @@ func (r *Runtime) DomReady(_ context.Context) {
 		events := make(chan core.Event, 256)
 		a.spawn("file watcher", func() {
 			if err := a.watch.Run(a.runCtx, a.svc); err != nil {
-				a.log.Error("watcher stopped", "err", err)
+				a.log.Error("file watcher stopped", "op", "worker", "worker", "watcher", "err", err)
 			}
 		})
 		a.spawn("watcher events", a.pumpWatcherEvents)
@@ -101,33 +101,38 @@ func (r *Runtime) DomReady(_ context.Context) {
 		if a.cfg.FileWorker {
 			a.spawn("automation worker", func() {
 				if err := a.auto.Run(a.runCtx); err != nil {
-					a.log.Error("automation stopped", "err", err)
+					a.log.Error("automation worker stopped", "op", "worker", "worker", "automation", "err", err)
 				}
 			})
 		}
 		for _, w := range a.workers {
 			a.spawn(w.Name(), func() {
 				if err := w.Run(a.runCtx); err != nil {
-					a.log.Error("worker stopped", "worker", w.Name(), "err", err)
+					a.log.Error("worker stopped", "op", "worker", "worker", w.Name(), "err", err)
 				}
 			})
 		}
+		a.log.Info("background workers started", "op", "startup", "drop_folder_workers", len(a.workers))
 	})
 }
 
 func (r *Runtime) Shutdown(_ context.Context) {
-	if r.a.cancel != nil {
-		r.a.cancel()
+	a := r.a
+	a.log.Info("application shutting down", "op", "shutdown")
+	if a.cancel != nil {
+		a.cancel()
 	}
-	r.a.wg.Wait()
+	a.wg.Wait()
+	a.log.Info("application stopped", "op", "shutdown")
 }
 
 func (a *App) spawn(name string, fn func()) {
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
-		a.log.Debug("started", "goroutine", name)
+		a.log.Debug("worker started", "worker", name, "op", "worker_start")
 		fn()
+		a.log.Debug("worker finished", "worker", name, "op", "worker_stop")
 	}()
 }
 

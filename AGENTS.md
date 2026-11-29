@@ -42,6 +42,7 @@ node --test frontend/tests/diffcore.test.mjs            # frontend (CI/root; or:
 - `internal/app` is the Wails IPC layer only: exported methods of `App` become JS-callable. `Runtime` is deliberately not bound. UI-facing state changes arrive via `panel:event` / `resync` from `LISTEN panel_events`.
 - Two unrelated "compare" layers: `internal/compare` (Go: directory trees, path safety, size limits) and `frontend/src/diffcore.js` (pure text diff, no DOM, unit-tested).
 - Secrets (`internal/secrets`): Windows Credential Manager via `wincred`, entries `PanelTracker/PT_*`. `main.go` resolves mail secrets with priority env/`.env` > store > empty and logs only name+source. Non-Windows builds use a stub (`ErrUnsupported`) so CI stays portable; Wails bindings expose only presence/origin, never values, and saved secrets apply after restart.
+- Observability (`internal/logging`): one `slog` logger writes text/JSON to stderr and JSON to `<PT_ROOT>/logs/panel-tracker.log` with lumberjack rotation (`PT_LOG_LEVEL`, `PT_LOG_FORMAT`, `PT_LOG_MAX_MB`, `PT_LOG_BACKUPS`, `PT_LOG_MAX_AGE_DAYS`). A handler-level redactor strips passwords, tokens, keys and connection-string credentials; never pass a secret value to a log call. Use `panel_number`, `status_from`, `status_to`, `worker` and `op` attributes in new logs. The only log bindings are `OpenLogsFolder` and `GetRecentLogs` (fixed path, capped, redacted).
 - `frontend/wailsjs/` and `frontend/dist/*` are generated; never hand-edit or commit them (except `dist/.gitkeep`).
 
 ## Frontend conventions

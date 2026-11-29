@@ -51,15 +51,15 @@ type Registrar interface {
 }
 
 type Options struct {
-	InboxDir     string
-	StatusDirs   map[core.Status]string
-	Extensions   map[string]struct{}
-	PanelPattern *regexp.Regexp
-	Debounce     time.Duration
-	TrashDir     string // receives files of deleted panels; never watched
-	MaxAttachBytes int64 // largest file a user may attach by hand (0 = unlimited)
-	ImportMode   string        // empty database + existing folders: "auto" (default) | "always" | "never"
-	RescanEvery  time.Duration // rebuild the file index from disk now and then (network shares miss events); 0 = never
+	InboxDir       string
+	StatusDirs     map[core.Status]string
+	Extensions     map[string]struct{}
+	PanelPattern   *regexp.Regexp
+	Debounce       time.Duration
+	TrashDir       string        // receives files of deleted panels; never watched
+	MaxAttachBytes int64         // largest file a user may attach by hand (0 = unlimited)
+	ImportMode     string        // empty database + existing folders: "auto" (default) | "always" | "never"
+	RescanEvery    time.Duration // rebuild the file index from disk now and then (network shares miss events); 0 = never
 }
 
 type Service struct {
@@ -104,6 +104,8 @@ func New(opts Options, log *slog.Logger) (*Service, error) {
 			}
 		}
 	}
+	s.log.Info("file watcher ready",
+		"worker", "watcher", "op", "watch_start", "folders", len(s.watchedDirs()), "rescan", s.opts.RescanEvery)
 	return s, nil
 }
 
@@ -128,6 +130,8 @@ func (s *Service) RouteToStatus(ctx context.Context, panelID string, to core.Sta
 	defer s.locks.lock(panelID)()
 	dstDir, ok := s.opts.StatusDirs[to]
 	if !ok {
+		s.log.Error("route files: no folder for the status",
+			"op", "route_files", "worker", "watcher", "panel_number", panelID, "status_to", string(to))
 		return nil, fmt.Errorf("no folder configured for status %q", to)
 	}
 	var (
@@ -152,13 +156,24 @@ func (s *Service) RouteToStatus(ctx context.Context, panelID string, to core.Sta
 		s.idx.add(panelID, np)
 		moves = append(moves, core.FileMove{From: p, To: np})
 	}
-	return moves, errors.Join(errs...)
+	err := errors.Join(errs...)
+	if err != nil {
+		s.log.Error("route files failed",
+			"op", "route_files", "worker", "watcher", "panel_number", panelID,
+			"status_to", string(to), "moves", len(moves), "err", err)
+	} else if len(moves) > 0 {
+		s.log.Info("files routed",
+			"op", "route_files", "worker", "watcher", "panel_number", panelID,
+			"status_to", string(to), "moves", len(moves))
+	}
+	return moves, err
 }
 
 // Run blocks until ctx is cancelled. All mutable loop state (timers, retries) is owned by
 // this goroutine, so no locking is needed besides the index.
 func (s *Service) Run(ctx context.Context, reg Registrar) error {
 	defer s.fsw.Close()
+	defer s.log.Info("file watcher stopped", "worker", "watcher", "op", "watch_stop")
 	pending := make(map[string]*time.Timer)
 	retries := make(map[string]int)
 	defer func() {
@@ -193,7 +208,7 @@ func (s *Service) Run(ctx context.Context, reg Registrar) error {
 			if !ok {
 				return nil
 			}
-			s.log.Error("fsnotify", "err", err)
+			s.log.Error("fsnotify failed", "op", "watch", "worker", "watcher", "err", err)
 		case path := <-s.settled:
 			delete(pending, path)
 			if s.handleSettled(ctx, reg, path) && retries[path] < maxRetries {
@@ -269,7 +284,9 @@ func (s *Service) handleSettled(ctx context.Context, reg Registrar, path string)
 	}
 	panel, created, err := reg.EnsurePanel(ctx, panelID, core.StatusReadyToBackCheck, actorWatcher)
 	if err != nil {
-		s.log.Error("register panel", "panel", panelID, "err", err)
+		s.log.Error("register panel failed",
+			"op", "inbox_register", "worker", "watcher", "panel_number", panelID,
+			"status_to", string(core.StatusReadyToBackCheck), "err", err)
 		s.emit(ctx, Event{Type: EventError, PanelID: panelID, Path: path, Message: "Cannot register " + panelID + ": " + err.Error()})
 		return false
 	}
@@ -285,18 +302,24 @@ func (s *Service) handleSettled(ctx context.Context, reg Registrar, path string)
 	s.led.mark(path, filepath.Join(s.opts.StatusDirs[panel.Status], filepath.Base(path)))
 	newPath, err := moveFile(path, s.opts.StatusDirs[panel.Status])
 	if err != nil {
-		s.log.Error("route new print", "panel", panelID, "err", err)
+		s.log.Error("route new print failed",
+			"op", "inbox_register", "worker", "watcher", "panel_number", panelID,
+			"status_to", string(panel.Status), "err", err)
 		s.emit(ctx, Event{Type: EventError, PanelID: panelID, Path: path, Message: "Cannot file " + panelID + ": " + err.Error()})
 		return false
 	}
 	s.idx.add(panelID, newPath)
 	if err := reg.RecordEvent(ctx, core.ActionFileMoved, panelID, actorWatcher, path+" -> "+newPath); err != nil {
-		s.log.Error("record move", "err", err)
+		s.log.Error("record move failed",
+			"op", "inbox_register", "worker", "watcher", "panel_number", panelID, "err", err)
 	}
 	msg := fmt.Sprintf("New drawing %s registered as Ready to Back Check", panelID)
 	if awaiting {
 		msg = fmt.Sprintf("Drawing received for %s (status: %s)", panelID, panel.Status)
 	}
+	s.log.Info("drawing registered",
+		"op", "inbox_register", "worker", "watcher", "panel_number", panelID,
+		"status_to", string(panel.Status), "awaiting", awaiting)
 	s.emit(ctx, Event{Type: EventRegistered, PanelID: panelID, Path: newPath, Message: msg})
 	return false
 }
@@ -309,14 +332,19 @@ func (s *Service) reportDuplicate(ctx context.Context, reg Registrar, panelID, p
 	}
 	msg := fmt.Sprintf("%s: %s already exists%s. New file stays in Inbox: %s", kind, panelID, note, filepath.Base(path))
 	if err := reg.RecordEvent(ctx, core.ActionDuplicatePrint, panelID, actorWatcher, path); err != nil {
-		s.log.Error("record duplicate", "err", err)
+		s.log.Error("record duplicate failed",
+			"op", "duplicate_detection", "worker", "watcher", "panel_number", panelID, "err", err)
 	}
+	s.log.Warn("duplicate print detected",
+		"op", "duplicate_detection", "worker", "watcher", "panel_number", panelID,
+		"identical", identical, "existing", len(existing))
 	s.emit(ctx, Event{Type: EventDuplicate, PanelID: panelID, Path: path, Existing: existing, Identical: identical, Message: msg})
 }
 
 // importExisting registers files that already sit in status folders, so the folder tree
 // becomes the initial source of truth when the app starts on an existing project.
 func (s *Service) importExisting(ctx context.Context, reg Registrar) {
+	imported := 0
 	for _, st := range core.AllStatuses {
 		dir, ok := s.opts.StatusDirs[st]
 		if !ok {
@@ -330,9 +358,15 @@ func (s *Service) importExisting(ctx context.Context, reg Registrar) {
 			}
 			seen[id] = struct{}{}
 			if _, _, err := reg.EnsurePanel(ctx, id, st, actorImport); err != nil {
-				s.log.Error("import panel", "panel", id, "err", err)
+				s.log.Error("import panel failed",
+					"op", "import", "worker", "watcher", "panel_number", id, "status_to", string(st), "err", err)
+			} else {
+				imported++
 			}
 		}
+	}
+	if imported > 0 {
+		s.log.Info("drawings imported from status folders", "op", "import", "worker", "watcher", "panels", imported)
 	}
 }
 
@@ -358,7 +392,7 @@ func (s *Service) watchedDirs() []string {
 func (s *Service) scanDir(dir string) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		s.log.Warn("scan dir", "dir", dir, "err", err)
+		s.log.Warn("scan dir failed", "op", "scan", "worker", "watcher", "dir", dir, "err", err)
 		return nil
 	}
 	var out []string

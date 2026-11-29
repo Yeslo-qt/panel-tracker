@@ -55,6 +55,7 @@ func Open(ctx context.Context, url string, maxConns int, log *slog.Logger) (*Sto
 		pool.Close()
 		return nil, err
 	}
+	s.log.Info("postgres connected", "op", "db_open", "worker", "postgres", "max_conns", cfg.MaxConns)
 	return s, nil
 }
 

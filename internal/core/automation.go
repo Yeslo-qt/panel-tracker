@@ -122,6 +122,9 @@ func (a *Automation) Wake() {
 
 // Run blocks until ctx is cancelled.
 func (a *Automation) Run(ctx context.Context) error {
+	a.log.Info("automation worker started",
+		"worker", "automation", "node", a.cfg.Node, "poll", a.cfg.PollEvery, "lease", a.cfg.Lease)
+	defer a.log.Info("automation worker stopped", "worker", "automation")
 	poll := time.NewTicker(a.cfg.PollEvery)
 	defer poll.Stop()
 	rec := time.NewTicker(a.cfg.ReconcileEvery)
@@ -172,6 +175,8 @@ type permanentError struct{ error }
 func permanent(err error) error { return permanentError{err} }
 
 func (a *Automation) process(ctx context.Context, j Job) {
+	a.log.Debug("job started",
+		"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID, "job", j.ID, "attempt", j.Attempts)
 	h, ok := a.handlers[j.Kind]
 	if !ok {
 		a.fail(ctx, j, permanent(fmt.Errorf("no handler for job kind %q", j.Kind)))
@@ -179,7 +184,10 @@ func (a *Automation) process(ctx context.Context, j Job) {
 	}
 	if err := h(ctx, j); err != nil {
 		a.fail(ctx, j, err)
+		return
 	}
+	a.log.Debug("job finished",
+		"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID, "job", j.ID)
 }
 
 func decode(j Job) (JobPayload, error) {
@@ -225,12 +233,15 @@ func (a *Automation) handleRoute(ctx context.Context, j Job) error {
 
 	moves, rerr := a.router.RouteToStatus(ctx, j.PanelID, pl.To)
 	if rerr != nil {
+		a.log.Error("file routing failed",
+			"op", "route_files", "worker", "automation", "panel_number", j.PanelID,
+			"status_from", string(pl.From), "status_to", string(pl.To), "moves", len(moves), "err", rerr)
 		_ = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error { // keep a trace of partial progress
 			return a.logMoves(ctx, tx, j.PanelID, moves)
 		})
 		return rerr
 	}
-	return a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
+	err = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if err := a.logMoves(ctx, tx, j.PanelID, moves); err != nil {
 			return err
 		}
@@ -239,22 +250,35 @@ func (a *Automation) handleRoute(ctx context.Context, j Job) error {
 		}
 		return tx.CompleteJob(ctx, j.ID)
 	})
+	if err == nil {
+		a.log.Info("files routed",
+			"op", "route_files", "worker", "automation", "panel_number", j.PanelID,
+			"status_from", string(pl.From), "status_to", string(pl.To), "moves", len(moves))
+	}
+	return err
 }
 
 func (a *Automation) handleTrash(ctx context.Context, j Job) error {
 	moves, err := a.router.TrashFiles(ctx, j.PanelID)
 	if err != nil {
+		a.log.Error("file trash failed",
+			"op", "trash_files", "worker", "automation", "panel_number", j.PanelID, "moves", len(moves), "err", err)
 		_ = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 			return a.logMoves(ctx, tx, j.PanelID, moves)
 		})
 		return err
 	}
-	return a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
+	err = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if err := a.logMoves(ctx, tx, j.PanelID, moves); err != nil {
 			return err
 		}
 		return tx.CompleteJob(ctx, j.ID)
 	})
+	if err == nil {
+		a.log.Info("files moved to trash",
+			"op", "trash_files", "worker", "automation", "panel_number", j.PanelID, "moves", len(moves))
+	}
+	return err
 }
 
 func (a *Automation) handleWebhook(ctx context.Context, j Job) error {
@@ -274,14 +298,23 @@ func (a *Automation) handleWebhook(ctx context.Context, j Job) error {
 	}
 	ev := WebhookEvent{Event: "panel." + string(pl.To), PanelID: j.PanelID, From: pl.From, To: pl.To, Version: pl.Version, Actor: pl.Actor, At: time.Now().UTC()}
 	if err := a.hook.Send(ctx, ev); err != nil {
+		a.log.Error("webhook failed",
+			"op", "webhook", "worker", "automation", "panel_number", j.PanelID,
+			"status_from", string(pl.From), "status_to", string(pl.To), "event", ev.Event, "err", err)
 		return err
 	}
-	return a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
+	err = a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if err := tx.AppendHistory(ctx, HistoryEntry{Actor: actorAutomation, Action: ActionWebhookSent, PanelID: j.PanelID, To: pl.To, Details: ev.Event}); err != nil {
 			return err
 		}
 		return tx.CompleteJob(ctx, j.ID)
 	})
+	if err == nil {
+		a.log.Info("webhook sent",
+			"op", "webhook", "worker", "automation", "panel_number", j.PanelID,
+			"status_from", string(pl.From), "status_to", string(pl.To), "event", ev.Event)
+	}
+	return err
 }
 
 // fail decides between a retry with exponential backoff and giving up.
@@ -293,6 +326,9 @@ func (a *Automation) fail(ctx context.Context, j Job, cause error) {
 		if delay > 5*time.Minute {
 			delay = 5 * time.Minute
 		}
+		a.log.Warn("job failed, retry scheduled",
+			"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID, "job", j.ID,
+			"attempt", j.Attempts, "max_attempts", a.cfg.MaxAttempts, "retry_in", delay, "err", cause)
 		pl, _ := decode(j)
 		err := a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 			if j.Kind == JobRouteFiles && pl.To.Valid() {
@@ -307,7 +343,8 @@ func (a *Automation) fail(ctx context.Context, j Job, cause error) {
 			return tx.RetryJob(ctx, j.ID, time.Now().Add(delay), msg)
 		})
 		if err != nil {
-			a.log.Error("schedule retry", "job", j.ID, "err", err)
+			a.log.Error("schedule retry failed",
+				"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID, "job", j.ID, "err", err)
 		}
 		return
 	}
@@ -318,7 +355,9 @@ func (a *Automation) fail(ctx context.Context, j Job, cause error) {
 //   - fs.route / intake.adopt: roll the status back (the trigger queues a compensating move) or flag the panel;
 //   - dispatch.send: the dispatch fails and the panel stays exactly where it was (nothing was sent).
 func (a *Automation) giveUp(ctx context.Context, j Job, msg string) {
-	a.log.Error("job failed for good", "job", j.ID, "kind", j.Kind, "panel", j.PanelID, "err", msg)
+	a.log.Error("job failed for good",
+		"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID,
+		"job", j.ID, "attempts", j.Attempts, "err", msg)
 	err := a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if err := tx.FailJob(ctx, j.ID, msg); err != nil {
 			return err
@@ -347,7 +386,8 @@ func (a *Automation) giveUp(ctx context.Context, j Job, msg string) {
 		return nil
 	})
 	if err != nil {
-		a.log.Error("give up job", "job", j.ID, "err", err)
+		a.log.Error("give up job failed",
+			"op", string(j.Kind), "worker", "automation", "panel_number", j.PanelID, "job", j.ID, "err", err)
 	}
 }
 
@@ -376,7 +416,7 @@ func (a *Automation) compensate(ctx context.Context, tx Tx, j Job, pl JobPayload
 // files that somebody moved by hand into a folder that does not match the database.
 func (a *Automation) reconcile(ctx context.Context) {
 	if stuck, err := a.queue.StuckPanels(ctx, a.cfg.StuckAfter); err != nil {
-		a.log.Error("find stuck panels", "err", err)
+		a.log.Error("find stuck panels failed", "op", "reconcile", "worker", "automation", "err", err)
 	} else {
 		for _, p := range stuck {
 			a.requeue(ctx, p)
@@ -387,7 +427,7 @@ func (a *Automation) reconcile(ctx context.Context) {
 	}
 	panels, err := a.panels.ListPanels(ctx, PanelFilter{})
 	if err != nil {
-		a.log.Error("list panels for drift check", "err", err)
+		a.log.Error("list panels for drift check failed", "op", "reconcile", "worker", "automation", "err", err)
 		return
 	}
 	for _, p := range panels {
@@ -399,7 +439,8 @@ func (a *Automation) reconcile(ctx context.Context) {
 			a.requeue(ctx, p)
 		} else if !a.reported[p.ID] {
 			a.reported[p.ID] = true
-			a.log.Warn("files are not in the folder of the panel's status", "panel", p.ID, "status", p.Status)
+			a.log.Warn("files are not in the folder of the panel's status",
+				"op", "reconcile", "worker", "automation", "panel_number", p.ID, "status_to", string(p.Status))
 		}
 	}
 }
@@ -412,9 +453,12 @@ func (a *Automation) requeue(ctx context.Context, p Panel) {
 		return tx.SetFSState(ctx, p.ID, FSPending, "", p.Status)
 	})
 	if err != nil {
-		a.log.Error("requeue panel", "panel", p.ID, "err", err)
+		a.log.Error("requeue panel failed",
+			"op", "requeue", "worker", "automation", "panel_number", p.ID, "err", err)
 		return
 	}
+	a.log.Debug("panel requeued",
+		"op", "requeue", "worker", "automation", "panel_number", p.ID, "status_to", string(p.Status))
 	a.Wake()
 }
 
@@ -424,7 +468,7 @@ func (a *Automation) purge(ctx context.Context) {
 		return err
 	})
 	if err != nil {
-		a.log.Error("purge old jobs", "err", err)
+		a.log.Error("purge old jobs failed", "op", "purge", "worker", "automation", "err", err)
 	}
 }
 

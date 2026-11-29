@@ -170,7 +170,17 @@ func (s *Service) SendToClient(ctx context.Context, req SendRequest, actor strin
 		return nil
 	})
 	if err != nil {
+		s.log.Error("send to client failed",
+			"op", "send_to_client", "actor", actor, "panels", len(ids), "recipients", len(to), "err", err)
 		return SendResult{Queued: []string{}, Warnings: []string{}}, fmt.Errorf("send to client: %w", err)
+	}
+	for _, id := range res.Queued {
+		s.log.Info("mail queued",
+			"op", "send_to_client", "actor", actor, "panel_number", id, "recipients", len(to))
+	}
+	if len(res.Warnings) > 0 {
+		s.log.Warn("send to client skipped some panels",
+			"op", "send_to_client", "actor", actor, "queued", len(res.Queued), "skipped", len(res.Warnings))
 	}
 	if len(res.Queued) > 0 {
 		s.kick()
@@ -394,18 +404,31 @@ func (a *Automation) handleDispatch(ctx context.Context, j Job) error {
 		atts = append(atts, Attachment{Path: f, Name: attachmentName(f)})
 	}
 
+	provider := a.sender.Name()
+	a.log.Info("mail send started",
+		"op", "mail_send", "worker", "automation", "panel_number", d.PanelID,
+		"dispatch", d.ID, "provider", provider, "attachments", len(atts))
 	receipt, serr := a.sender.Send(ctx, Message{ID: dispatchMessageID(d.ID), To: d.To, Subject: d.Subject, Body: d.Body, Attachments: atts})
 	if serr != nil {
 		if IsAmbiguous(serr) { // the provider may have accepted it: never resend on our own
+			a.log.Warn("mail outcome is unconfirmed",
+				"op", "mail_send", "worker", "automation", "panel_number", d.PanelID,
+				"dispatch", d.ID, "provider", provider, "err", truncate(serr.Error(), 200))
 			return a.finishDispatch(ctx, j, d, DispatchUnconfirmed,
 				"the connection broke before the provider answered; check the mailbox before sending again ("+truncate(serr.Error(), 200)+")")
 		}
+		a.log.Warn("mail send failed",
+			"op", "mail_send", "worker", "automation", "panel_number", d.PanelID,
+			"dispatch", d.ID, "provider", provider, "err", truncate(serr.Error(), 200))
 		a.revertDispatch(ctx, d, serr.Error()) // known failure: nothing went out, retrying is safe
 		if !IsTemporary(serr) {
 			return permanent(serr)
 		}
 		return serr
 	}
+	a.log.Info("mail accepted by the provider",
+		"op", "mail_send", "worker", "automation", "panel_number", d.PanelID,
+		"dispatch", d.ID, "provider", provider, "provider_id", receipt.ProviderID)
 
 	actor := firstNonEmpty(pl.Actor, actorAutomation)
 	return a.uow.Do(ctx, actor, func(ctx context.Context, tx Tx) error {
@@ -422,11 +445,15 @@ func (a *Automation) revertDispatch(ctx context.Context, d Dispatch, msg string)
 		return err
 	})
 	if err != nil {
-		a.log.Error("put dispatch back to queued", "dispatch", d.ID, "err", err)
+		a.log.Error("put dispatch back to queued",
+			"op", "mail_send", "worker", "automation", "panel_number", d.PanelID, "dispatch", d.ID, "err", err)
 	}
 }
 
 func (a *Automation) finishDispatch(ctx context.Context, j Job, d Dispatch, to DispatchStatus, msg string) error {
+	a.log.Warn("mail dispatch stopped",
+		"op", "mail_send", "worker", "automation", "panel_number", d.PanelID,
+		"dispatch", d.ID, "outcome", string(to), "reason", msg)
 	return a.uow.Do(ctx, actorAutomation, func(ctx context.Context, tx Tx) error {
 		if _, err := tx.SetDispatchState(ctx, d.ID, DispatchSending, to, msg, "", false); err != nil {
 			return err

@@ -27,7 +27,8 @@ func (s *Store) Listen(ctx context.Context, out chan<- core.Event) {
 		if ctx.Err() != nil {
 			return
 		}
-		s.log.Warn("postgres listener stopped, reconnecting", "err", err, "in", backoff)
+		s.log.Warn("postgres listener stopped, reconnecting",
+			"op", "postgres_listen", "worker", "postgres", "err", err, "in", backoff)
 		select {
 		case <-time.After(backoff):
 		case <-ctx.Done():
@@ -67,7 +68,7 @@ func (s *Store) listenOnce(ctx context.Context, out chan<- core.Event, announceR
 		case err == nil:
 			var ev core.Event
 			if jerr := json.Unmarshal([]byte(n.Payload), &ev); jerr != nil {
-				s.log.Warn("ignoring malformed notification", "err", jerr)
+				s.log.Warn("ignoring malformed notification", "op", "postgres_listen", "worker", "postgres", "err", jerr)
 				continue
 			}
 			select {

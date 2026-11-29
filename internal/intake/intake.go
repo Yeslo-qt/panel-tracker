@@ -35,10 +35,10 @@ type Source struct {
 
 // Options tune the scan.
 type Options struct {
-	Node       string         // this machine; the adoption job is pinned to it
-	Poll       time.Duration  // scan interval (default 5s)
-	Settle     time.Duration  // a file must stay unchanged this long before it counts as arrived (default 5s)
-	Pattern    *regexp.Regexp // panel number in the file name (one capture group)
+	Node       string              // this machine; the adoption job is pinned to it
+	Poll       time.Duration       // scan interval (default 5s)
+	Settle     time.Duration       // a file must stay unchanged this long before it counts as arrived (default 5s)
+	Pattern    *regexp.Regexp      // panel number in the file name (one capture group)
 	Extensions map[string]struct{} // accepted extensions; empty = any
 }
 
@@ -87,14 +87,19 @@ func (w *Watcher) Name() string { return "drop-folder intake" }
 
 // Run blocks until ctx is cancelled.
 func (w *Watcher) Run(ctx context.Context) error {
+	w.log.Info("drop-folder worker started",
+		"worker", "intake", "op", "intake_start", "sources", len(w.sources), "poll", w.opts.Poll, "settle", w.opts.Settle)
+	defer w.log.Info("drop-folder worker stopped", "worker", "intake", "op", "intake_stop")
 	wake := make(chan struct{}, 1)
 	if fsw, err := fsnotify.NewWatcher(); err != nil {
-		w.log.Warn("file events are unavailable for the drop folders, polling only", "err", err)
+		w.log.Warn("file events are unavailable for the drop folders, polling only",
+			"op", "intake", "worker", "intake", "err", err)
 	} else {
 		defer fsw.Close()
 		for _, s := range w.sources {
 			if err := fsw.Add(s.Path); err != nil {
-				w.log.Warn("cannot watch a drop folder for events, polling only", "source", s.Name, "err", err)
+				w.log.Warn("cannot watch a drop folder for events, polling only",
+					"op", "intake", "worker", "intake", "source", s.Name, "err", err)
 			}
 		}
 		go func() {
@@ -159,7 +164,8 @@ func (w *Watcher) scan(ctx context.Context, src Source, present map[string]bool)
 	if err != nil {
 		if msg := err.Error(); w.lastErr[src.Name] != msg { // log a persistent problem once, not every scan
 			w.lastErr[src.Name] = msg
-			w.log.Warn("cannot read the drop folder", "source", src.Name, "err", err)
+			w.log.Warn("cannot read the drop folder",
+				"op", "intake", "worker", "intake", "source", src.Name, "err", err)
 		}
 		return
 	}
@@ -194,18 +200,22 @@ func (w *Watcher) scan(ctx context.Context, src Source, present map[string]bool)
 }
 
 func (w *Watcher) submit(ctx context.Context, src Source, full, name string, info os.FileInfo, tr *track) {
+	panelID := w.panelID(name)
 	out, err := w.sub.IntakeFile(ctx, core.IntakeRequest{
 		Source: src.Name, Path: full, Name: name,
 		Fingerprint: Fingerprint(src.Name, name, info.Size(), info.ModTime()),
-		PanelID:     w.panelID(name),
+		PanelID:     panelID,
 		Target:      src.Target, Mode: src.Mode, Create: src.Create, Node: w.opts.Node,
 	})
 	if err != nil {
-		w.log.Error("intake failed, will try again", "source", src.Name, "file", name, "err", err)
+		w.log.Error("intake failed, will try again",
+			"op", "intake", "worker", "intake", "panel_number", panelID, "source", src.Name, "file", name, "err", err)
 		return // not marked done: the next scan retries
 	}
 	tr.done = true
-	w.log.Info("drop folder", "source", src.Name, "file", name, "outcome", out.Outcome, "note", out.Message)
+	w.log.Info("drop folder processed",
+		"op", "intake", "worker", "intake", "panel_number", panelID, "source", src.Name,
+		"file", name, "outcome", out.Outcome, "status_to", string(src.Target), "note", out.Message)
 }
 
 func (w *Watcher) panelID(name string) string {
