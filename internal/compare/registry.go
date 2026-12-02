@@ -27,8 +27,9 @@ var (
 	ErrWrongKind     = errors.New("wrong selection type")
 )
 
-// Handle is a file or folder the user picked in a native dialog. The UI refers to it by ID only,
-// so JavaScript can never ask for an arbitrary path.
+// Handle is a file or folder the user picked in a native dialog. All reads go through the ID and
+// the registry, so JavaScript can never ask for a path the user did not pick; Path is informational
+// (the folder label in the UI) and is never accepted back from the frontend.
 type Handle struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"` // "file" | "folder"

@@ -26,7 +26,7 @@ func (s *Service) AdoptFile(ctx context.Context, panelID, src string, to core.St
 	if !ok {
 		return "", fmt.Errorf("no folder configured for status %q", to)
 	}
-	info, err := os.Stat(src)
+	info, err := os.Lstat(src)
 	if err != nil {
 		return "", fmt.Errorf("source file %s: %w", filepath.Base(src), err)
 	}

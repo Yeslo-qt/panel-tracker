@@ -115,7 +115,9 @@ func (s *Service) Events() <-chan Event { return s.events }
 func (s *Service) Files(panelID string) []string {
 	var out []string
 	for _, p := range s.idx.paths(panelID) {
-		if _, err := os.Stat(p); err == nil {
+		// Lstat, not Stat: a drawing replaced by a symlink after indexing must not be
+		// served or opened, because the link may point outside the project root.
+		if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
 			out = append(out, p)
 		}
 	}
@@ -240,8 +242,8 @@ func (s *Service) onFsEvent(ctx context.Context, ev fsnotify.Event, pending map[
 	case ev.Has(fsnotify.Create) || ev.Has(fsnotify.Write):
 		if inInbox {
 			s.schedule(ctx, ev.Name, pending) // fresh prints are inspected once writes go quiet
-		} else {
-			s.idx.add(panelID, ev.Name) // file appeared in a status folder
+		} else if info, err := os.Lstat(ev.Name); err == nil && info.Mode().IsRegular() {
+			s.idx.add(panelID, ev.Name) // a regular file appeared in a status folder
 		}
 	}
 }
@@ -262,9 +264,9 @@ func (s *Service) schedule(ctx context.Context, path string, pending map[string]
 
 // handleSettled processes one stable inbox file. Returns true when the caller should retry later.
 func (s *Service) handleSettled(ctx context.Context, reg Registrar, path string) (retry bool) {
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
-		return false // already moved or removed
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false // already moved, removed, or a symlink/special file
 	}
 	if info.Size() == 0 {
 		return true
@@ -398,6 +400,12 @@ func (s *Service) scanDir(dir string) []string {
 	var out []string
 	for _, e := range entries {
 		if e.IsDir() {
+			continue
+		}
+		// Never index symlinks or special files: a link placed in a shared folder could
+		// otherwise expose an arbitrary local file through the read-only /drawing route.
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())

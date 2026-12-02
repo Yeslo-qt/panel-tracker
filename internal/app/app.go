@@ -169,7 +169,10 @@ func (a *App) pumpPanelEvents(events <-chan core.Event) {
 		select {
 		case <-a.runCtx.Done():
 			return
-		case ev := <-events:
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
 			wruntime.EventsEmit(a.ctx, "panel:event", ev)
 			if m, ok := notify.FromPanel(ev); ok {
 				a.notifyMessage(m, ev.PanelID)

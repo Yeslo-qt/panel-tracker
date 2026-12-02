@@ -16,18 +16,27 @@ obj/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 *.log
+*.eml
+*.msg
 *.sql
 # migrations are source code, not local dumps
 !internal/storage/postgres/migrations/*.sql
 /PanelTracker/
 /data/
+logs/
+_outbox/
 drawings/
 00_Inbox/
 0[1-5]_*/
 99_Trash/
+*.tmp
+*.part
+*.crdownload
+*.bak
 
 # ── confidential drawings / models must never be committed ──
 *.dwg

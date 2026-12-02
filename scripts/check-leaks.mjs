@@ -71,13 +71,14 @@ const RULES = [
 
 const BAD_PATHS = [
   { re: /(^|\/)node_modules\//, why: 'dependencies (should be ignored)' },
-  { re: /\.(db|db-wal|db-shm|sqlite3?)$/i, why: 'database (contains history and user names)' },
+  { re: /\.(db|db-wal|db-shm|db-journal|sqlite3?)$/i, why: 'database (contains history and user names)' },
   { re: /\.(dwg|dxf|pdf|ifc)$/i, why: 'drawing / model file (confidential?)' },
-  { re: /\.eml$/i, why: 'e-mail file (the Send to Client test folder)' },
+  { re: /\.(eml|msg)$/i, why: 'e-mail file (the Send to Client test folder)' },
+  { re: /\.(tmp|part|crdownload|bak)$/i, why: 'temporary / partial file' },
   { re: /(^|\/)\.env(\.|$)(?!example)/i, why: 'environment file with secrets' },
   { re: /\.(exe|dll|pfx|p12|pem|key)$/i, why: 'binary or key material' },
   { re: /(^|\/)(id_rsa|id_ed25519)/i, why: 'SSH key' },
-  { re: /(^|\/)(00_Inbox|0[1-5]_[^/]+|99_Trash|_outbox)\//, why: 'runtime drawing / mail folder' },
+  { re: /(^|\/)(00_Inbox|0[1-5]_[^/]+|99_Trash|_outbox|logs)\//, why: 'runtime drawing / mail / log folder' },
 ];
 
 const BINARY_EXT = /\.(png|jpe?g|gif|ico|icns|webp|woff2?|ttf|otf|zip|gz|7z)$/i;

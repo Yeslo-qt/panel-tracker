@@ -33,7 +33,13 @@ func AssetMiddleware(watch *watcher.Service, cmp *compare.Registry) assetserver.
 				http.NotFound(w, r)
 				return
 			}
-			w.Header().Set("Cache-Control", "no-store") // files change on disk (revisions)
+			h := w.Header()
+			h.Set("Cache-Control", "no-store") // files change on disk (revisions)
+			// A drawing is untrusted input from a shared folder. nosniff keeps a mislabelled
+			// file from being treated as a page, and the sandboxed CSP stops scripts even when
+			// the file is an SVG opened directly in the webview.
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 			http.ServeFile(w, r, files[0])
 		})
 	}
